@@ -27,3 +27,7 @@ JSONとブラウザ保存は従来の形式に layers と pattern を追加し�
 Android由来のFocusRenderer、SleepRenderer、AmbientOverlayの後に、Web版のTexturesを加算します。雨は帯域制限したノイズと短い確率的な強弱、風は低中域ノイズと異なる周期のうねりを使います。ピンクはオクターブ間隔のローパスの合成、ブラウンは低域の発散を抑えた一次フィルタによる近似です。4音は初期値0で、既存の乱数列には影響しません。集中や睡眠への効果は未検証です。
 
 ビルド後に `node tests/engine.mjs` で再現性とWAVを検査します。ChromeとPythonのplaywrightがある環境では `CHROME=/path/to/chrome python tests/browser.py` でブラウザ操作も検査できます。Android版との設定互換と任意位置へのシークは未対応です。
+
+## 比較用プリセット
+
+試聴設定の「JSONを読み込む」から `presets/focus.json`（雨・風・ピンクノイズ）または `presets/sleep.json`（風・ブラウンノイズ）を選択できます。Aが標準、Bが追加音ありです。読み込むと現在の設定とA/Bが置き換わるので、残したい設定は先に書き出してください。両方とも音量は50%です。

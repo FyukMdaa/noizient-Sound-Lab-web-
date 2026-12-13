@@ -9,7 +9,7 @@ server = ThreadingHTTPServer(("127.0.0.1", 0), SimpleHTTPRequestHandler)
 threading.Thread(target=server.serve_forever, daemon=True).start()
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path=os.environ.get("CHROME", "/usr/bin/google-chrome"),
-                                args=["--disable-dev-shm-usage", "--disable-crashpad-for-testing"])
+                                args=["--disable-dev-shm-usage"])
     page = browser.new_page(viewport={"width": 375, "height": 812})
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))

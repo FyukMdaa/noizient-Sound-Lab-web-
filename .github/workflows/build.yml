@@ -30,3 +30,4 @@ jobs:
             core/*.mjs
             core/engine.wasm
             assets/
+            presets/
