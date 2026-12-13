@@ -57,3 +57,35 @@ for(const rate of [44100,48000]){
   }
   console.log('isolated textures and WAV',rate,'passed');
 }
+
+import {capture} from '../core/adapt.mjs';
+const noon=new Date(2026,0,1,12);
+const base=[68,43,39];
+const rating={sign:1,settings:{mode:"focus",mix:[85,15,39]}};
+assert.deepEqual(capture("sleep",base,[rating],noon),[50,50,50,50]);
+const learned=capture("focus",base,[rating],noon);
+assert.ok(learned[1]>50 && learned[2]<50 && learned[3]===50);
+assert.deepEqual(capture("focus",base,[rating,...Array(30).fill({...rating,sign:-1})],noon),
+  capture("focus",base,Array(30).fill({...rating,sign:-1}),noon));
+for(const mode of ['focus','sleep']){
+  const preset=JSON.parse(fs.readFileSync('presets/'+mode+'-scene.json'));
+  const profile=fs.readFileSync('assets/'+mode+'.bin');
+  const scene=preset.settings.scene.slice();
+  scene[5]=45;
+  const options={...preset.settings,module,profile,scene};
+  for(const rate of [44100,48000]){
+    const wav=renderWav(options,rate,1);
+    assert.deepEqual(wav,renderWav(options,rate,1));
+    for(let i=0;i<10;i++){
+      const changed=scene.slice();
+      changed[i]=i===6?2:0;
+      assert.notDeepEqual(wav,renderWav({...options,scene:changed},rate,1),'inactive control '+i);
+    }
+    assert.notDeepEqual(wav,renderWav({...options,inputs:learned},rate,1));
+    const off={...options,scene:[0,0,0,0,0,0,12,0,0,0]};
+    assert.deepEqual(renderWav(off,rate,1),renderWav({...off,scene:undefined,inputs:learned},rate,1));
+    const mute={...settings,mode,profile,scene:[0,0,90,90,90,90,5,90,90,90],inputs:learned};
+    assert.ok(new Int16Array(renderWav(mute,rate,1),44).every(x=>x===0));
+    console.log('scene',mode,rate,'passed');
+  }
+}

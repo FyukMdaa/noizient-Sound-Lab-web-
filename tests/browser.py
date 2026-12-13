@@ -18,6 +18,9 @@ with sync_playwright() as p:
     page.click("#save-a")
     rain = page.locator("#textures input").first
     rain.press("End")
+    page.click("#suggest")
+    drone = page.locator("#harmony input").first
+    assert drone.input_value() == "34"
     page.click("#save-b")
     for mode in ["focus", "sleep"]:
         page.click("#" + mode)
@@ -28,8 +31,13 @@ with sync_playwright() as p:
         if mode == "focus":
             page.click("#use-a")
             assert rain.input_value() == "0"
+            assert drone.input_value() == "0"
             page.click("#use-b")
             assert rain.input_value() == "100"
+            assert drone.input_value() == "34"
+            assert "保存時" in page.inner_text("#source")
+            page.click("#refresh")
+            assert "再生開始時" in page.inner_text("#source")
             with page.expect_download(timeout=60000) as download:
                 page.click("#wav")
             with wave.open(str(download.value.path())) as clip:
@@ -40,10 +48,11 @@ with sync_playwright() as p:
         page.click("#export")
     data = json.loads(download.value.path().read_text())
     for item in [data["settings"], *data["slots"].values()]:
-        del item["layers"], item["pattern"]
+        del item["layers"], item["pattern"], item["scene"], item["inputs"]
     page.set_input_files("#file", {"name":"old.json","mimeType":"application/json","buffer":json.dumps(data).encode()})
     page.wait_for_selector("text=設定を読み込みました")
     assert rain.input_value() == "0"
+    assert drone.input_value() == "0"
     assert not errors, errors
     browser.close()
 server.shutdown()

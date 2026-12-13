@@ -16,6 +16,7 @@ jobs:
       - run: ./core/build.sh
       - run: node --check app.js
       - run: node --check core/processor.js
+      - run: g++ -std=c++17 -O2 -Wall tests/scene.cpp -o /tmp/scene-test && /tmp/scene-test
       - run: node tests/engine.mjs
       - run: python -m pip install playwright==1.51.0
       - run: python tests/browser.py

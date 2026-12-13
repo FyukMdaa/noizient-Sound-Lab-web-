@@ -1,5 +1,6 @@
 #include "overlay.h"
 #include "textures.h"
+#include "scene.h"
 #include <memory>
 #include <vector>
 
@@ -11,14 +12,16 @@ struct Engine {
     std::array<double,3> mix;
     Layers layers;
     Textures textures;
+    Scene scene;
     std::array<double,4> extra{};
     int pattern;
     void set(int index, double value) {
-        if (!std::isfinite(value) || index<0 || index>19) return;
+        if (!std::isfinite(value) || index<0 || index>33) return;
         value=std::clamp(value,0.,100.);
         if(index<3) mix[index]=value;
         else if(index<15) layers[index-3]=index==4 ? std::max(6.,value) : value;
         else if(index<19) extra[index-15]=value;
+        else if(index>=20) scene.set(index-20,value);
         else pattern=std::min(2,int(value));
     }
     std::unique_ptr<FocusRenderer> focus;
@@ -31,7 +34,7 @@ struct Engine {
           mix(isSleep ? std::array<double,3>{58,44,57} : std::array<double,3>{68,43,39}),
           layers(isSleep ? Layers{0,21,65,80,15,0,0,9,15,28,28,80}
                          : Layers{45,21,0,78,32,19,9,22,38,58,42,80}),
-          textures(sampleRate,seed), pattern(isSleep ? 0 : 2), rate(sampleRate) {
+          textures(sampleRate,seed), scene(sampleRate,isSleep,seed), pattern(isSleep ? 0 : 2), rate(sampleRate) {
         if(initial) for(int i=0;i<20;++i) set(i,initial[i]);
         if (profile.levels.empty()) return;
         if (isSleep) {
@@ -57,9 +60,11 @@ void lab_mix(Engine* engine,int index,double value) {
 void lab_render(Engine* engine,float* output,int count) {
     if (!engine || !output || count<0) return;
     for (int i=0;i<count;++i) {
-        auto sample=engine->focus ? engine->focus->sample(engine->mix) : engine->sleep->sample(engine->mix);
+        if((engine->frames&127)==0) engine->scene.control(engine->frames,engine->mix);
+        auto sample=engine->focus ? engine->focus->sample(engine->scene.mix) : engine->sleep->sample(engine->scene.mix);
         engine->overlay->add(sample,engine->layers,engine->pattern,false,[](Event){});
         engine->textures.add(sample,engine->extra.data(),engine->frames);
+        engine->scene.process(sample,engine->frames);
         const double ramp=1-std::exp(-double(engine->frames++)/(engine->rate*.45));
         for(int ch=0;ch<2;++ch) {
             double value=(ch ? sample.r : sample.l)*.72*ramp;

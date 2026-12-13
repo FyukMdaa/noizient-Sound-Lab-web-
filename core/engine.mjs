@@ -1,6 +1,6 @@
 // Shared by the real-time worklet and offline WAV worker.
 export class Engine {
-  constructor({module,profile,mode,seed,intro,mix,layers,pattern},rate) {
+  constructor({module,profile,mode,seed,intro,mix,layers,pattern,scene=[],inputs},rate) {
     const api=this.api=new WebAssembly.Instance(module).exports;
     api._initialize?.();
     const input=api.malloc(profile.byteLength);
@@ -11,6 +11,8 @@ export class Engine {
     api.free(input);
     api.free(config);
     if(!this.handle) throw new Error("音源データを読み込めませんでした");
+    scene.forEach((value,i)=>this.set(20+i,value));
+    inputs?.forEach((value,i)=>this.set(30+i,value));
     this.buffer=api.malloc(128*8);
     this.samples=new Float32Array(api.memory.buffer,this.buffer,256);
   }

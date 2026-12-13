@@ -31,6 +31,19 @@
 <p class="hint">シードと導入時間は停止中に変更できます。</p>
 </section>
 <section class="panel layers">
+<div class="section-heading"><div><p class="eyebrow">音の変化</p><h2>Sound Scene</h2></div></div>
+<div class="actions"><button id="suggest" class="primary">おすすめを試す</button><button id="neutral">シーンをオフ</button></div>
+<p class="hint">現在の配合に重ねて試せます。シーンをオフにすると、下の4項目の効果が消えます。</p>
+<div class="groups">
+<div><h3>音の重なり</h3><div id="harmony"></div></div>
+<div><h3>空間</h3><div id="room"></div><p class="hint">残響は全体に、左右移動は旋律にかかります。</p></div>
+<div><h3>音量の変化</h3><div id="modulation"></div><p class="hint">変調の深さが0%のとき、周波数は音に影響しません。</p></div>
+<div><h3>自動配合</h3><div id="adaptive"></div>
+<p class="hint">開始時刻、経過時間、同じモードの直近30件の評価で主要3音の比率を調整します。矢印はSound Mixの順です。</p>
+<p id="source" role="status"></p><button id="refresh">今の時刻と評価を反映</button>
+<p class="hint">A/BとJSONには開始時刻と評価から計算した補正値を保存します。</p></div>
+</div></section>
+<section class="panel layers">
 <div class="section-heading"><div><p class="eyebrow">追加レイヤー</p><h2>Ambient Mix</h2></div><span class="muted">0%でオフ</span></div>
 <div class="groups">
 <div><h3>雨・風と有色ノイズ</h3><div id="textures"></div></div>
