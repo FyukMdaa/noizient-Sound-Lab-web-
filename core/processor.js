@@ -20,6 +20,10 @@ class NoizientProcessor extends AudioWorkletProcessor {
         if(right) right[offset+i]=samples[2*i+1];
       }
     }
+    if(this.engine.remaining===0){
+      this.port.postMessage("finished");
+      return false;
+    }
     return true;
   }
 }

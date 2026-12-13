@@ -1,13 +1,16 @@
 #pragma once
 #include "dsp.h"
+#include "score.h"
 
 namespace noizient {
-// Controls 20..29 are user settings. 30..33 capture the session context.
+// Controls 20..29 and 34..35 are user settings. 30..33 capture the session context.
 class Scene {
     enum Param { Drone, Notes, Overtones, Breath, Drift, AM, Speed, Room, Motion, Adapt,
-                 Clock, Pref0, Pref1, Pref2, Count };
+                 Clock, Pref0, Pref1, Pref2, Arrange, Guard, Count };
     using Controls=std::array<double,Count>;
     Controls target{}, v{};
+    Score score;
+    Balance balance;
     int rate;
     bool sleep;
     Random melody, wander;
@@ -79,7 +82,7 @@ class Scene {
 public:
     std::array<double,3> mix{};
     Scene(int fs,bool night,uint32_t seed)
-        : rate(fs),sleep(night),melody{seed^0xa2bb071du},wander{seed^0xc82582adu},
+        : score(night,seed),balance(fs),rate(fs),sleep(night),melody{seed^0xa2bb071du},wander{seed^0xc82582adu},
           step(tau*(night?98.:103.41)/fs),glide(lp(.65,fs)),damp(lp(3500,fs)),root(0) {
         const double ms[]={29.7,37.1,41.1,53.3};
         for(int i=0;i<4;++i) delay[i].data.resize(size_t(rate*ms[i]*.001));
@@ -93,10 +96,14 @@ public:
     void control(uint64_t frame,const std::array<double,3>& base) {
         const double elapsed=double(frame)/rate;
         const double alpha=-std::expm1(-128./(rate*4.));
-        for(int i=Adapt;i<Count;++i) {
+        for(int i=Adapt;i<Arrange;++i) {
             double delta=target[i]-v[i];
             if(i==Clock) delta-=std::round(delta);
             v[i]=frame ? v[i]+alpha*delta : target[i];
+        }
+        for(int i=Arrange;i<Count;++i){
+            v[i]=frame ? lerp(v[i],target[i],alpha*4) : target[i];
+            if(!target[i] && v[i]<1e-6) v[i]=0;
         }
         if(!target[Adapt] && v[Adapt]<1e-6) v[Adapt]=0;
         if(!v[Adapt]) {mix=base;return;}
@@ -122,11 +129,15 @@ public:
         const double q=advance(fifth,step*1.5);
         const double n=advance(tone,noteStep);
         advance(amPhase,tau*(1+19*v[Speed])/rate);
-        if(v[Drone] || v[Notes]) {
-            const double bed=v[Drone]*.065*(std::sin(p+root)+.38*std::sin(q)
-                +v[Overtones]*(.24*std::sin(2*p+2*root)+.1*std::sin(3*p+3*root)));
-            const double note=v[Notes]*.063*bell(unit((t-start)/duration))
+        const double space=balance.space(s,v[Guard]);
+        if(v[Drone] || v[Notes] || score.slot!=int(t/score.length)) {
+            double chord=std::sin(p+root)+.38*std::sin(q)
+                +v[Overtones]*(.24*std::sin(2*p+2*root)+.1*std::sin(3*p+3*root));
+            double melodyLine=bell(unit((t-start)/duration))
                 *(std::sin(n)+.2*v[Overtones]*std::sin(2*n));
+            score.blend(t,v[Arrange],v[Guard],v[Overtones],chord,melodyLine);
+            const double bed=v[Drone]*.065*chord*space;
+            const double note=v[Notes]*.063*melodyLine*space;
             const double pan=v[Motion]*(.42*azimuth+.2*std::sin(tau*t/37));
             s.l+=bed+note*std::sqrt(1-pan);
             s.r+=bed+note*std::sqrt(1+pan);
@@ -137,6 +148,7 @@ public:
             s.l*=gain; s.r*=gain;
         }
         room(s);
+        balance.level(s,v[Guard]);
     }
 };
 }

@@ -1,6 +1,7 @@
+import {napSeconds,napGain} from "./programs.mjs";
 // Shared by the real-time worklet and offline WAV worker.
 export class Engine {
-  constructor({module,profile,mode,seed,intro,mix,layers,pattern,scene=[],inputs},rate) {
+  constructor({module,profile,mode,seed,intro,mix,layers,pattern,scene=[],inputs,program,score=[]},rate) {
     const api=this.api=new WebAssembly.Instance(module).exports;
     api._initialize?.();
     const input=api.malloc(profile.byteLength);
@@ -13,12 +14,23 @@ export class Engine {
     if(!this.handle) throw new Error("音源データを読み込めませんでした");
     scene.forEach((value,i)=>this.set(20+i,value));
     inputs?.forEach((value,i)=>this.set(30+i,value));
+    score.forEach((value,i)=>this.set(34+i,value));
+    this.rate=rate;
+    this.remaining=program==="nap"?rate*napSeconds:Infinity;
     this.buffer=api.malloc(128*8);
     this.samples=new Float32Array(api.memory.buffer,this.buffer,256);
   }
   set(index,value){this.api.lab_mix(this.handle,index,value)}
   render(count){
     this.api.lab_render(this.handle,this.buffer,count);
+    if(this.remaining<=this.rate*45+count){
+      for(let i=0;i<count;i++){
+        const gain=napGain((this.remaining-i-1)/this.rate);
+        this.samples[2*i]*=gain;
+        this.samples[2*i+1]*=gain;
+      }
+    }
+    this.remaining=Math.max(0,this.remaining-count);
     return this.samples;
   }
   close(){

@@ -48,11 +48,31 @@ with sync_playwright() as p:
         page.click("#export")
     data = json.loads(download.value.path().read_text())
     for item in [data["settings"], *data["slots"].values()]:
-        del item["layers"], item["pattern"], item["scene"], item["inputs"]
+        del item["program"], item["score"], item["layers"], item["pattern"], item["scene"], item["inputs"]
     page.set_input_files("#file", {"name":"old.json","mimeType":"application/json","buffer":json.dumps(data).encode()})
     page.wait_for_selector("text=設定を読み込みました")
     assert rain.input_value() == "0"
     assert drone.input_value() == "0"
+    for name in ["relax", "reading", "deep", "nap"]:
+        page.select_option("#program", name)
+        assert page.locator("#writing input").input_value() != "0"
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert page.locator("#intro").input_value() == "5"
+    page.click("#play")
+    page.wait_for_function("document.querySelector('#clock').textContent.includes('残り')")
+    assert page.locator("#program").is_disabled()
+    rain.press("End")
+    page.click("#like")
+    rain.press("ArrowLeft")
+    rain.press("Home")
+    rain.press("ArrowRight")
+    page.click("#dislike")
+    page.click("#recommend")
+    page.click("#take")
+    assert int(rain.input_value())>1
+    page.click("#undo")
+    assert rain.input_value()=="1"
+    page.click("#play")
     assert not errors, errors
     browser.close()
 server.shutdown()

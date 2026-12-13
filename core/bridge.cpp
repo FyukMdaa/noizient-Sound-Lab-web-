@@ -16,7 +16,7 @@ struct Engine {
     std::array<double,4> extra{};
     int pattern;
     void set(int index, double value) {
-        if (!std::isfinite(value) || index<0 || index>33) return;
+        if (!std::isfinite(value) || index<0 || index>35) return;
         value=std::clamp(value,0.,100.);
         if(index<3) mix[index]=value;
         else if(index<15) layers[index-3]=index==4 ? std::max(6.,value) : value;

@@ -17,6 +17,8 @@
 <section class="panel">
 <div class="section-heading"><div><p class="eyebrow">再生</p><h2>サウンドスケープ</h2></div><output id="clock">00:00</output></div>
 <div class="modes" role="group" aria-label="モード"><button id="focus" aria-pressed="true">Focus</button><button id="sleep" aria-pressed="false">Sleep</button></div>
+<label>シナリオ <select id="program"><option value="">標準</option></select></label>
+<p class="hint" id="program-hint"></p>
 <div class="transport">
 <button id="play" class="primary">再生</button>
 <label>音量 <output id="volume-value">30%</output><input id="volume" type="range" min="0" max="100" value="30"></label>
@@ -33,10 +35,11 @@
 <section class="panel layers">
 <div class="section-heading"><div><p class="eyebrow">音の変化</p><h2>Sound Scene</h2></div></div>
 <div class="actions"><button id="suggest" class="primary">おすすめを試す</button><button id="neutral">シーンをオフ</button></div>
-<p class="hint">現在の配合に重ねて試せます。シーンをオフにすると、下の4項目の効果が消えます。</p>
+<p class="hint">現在の配合に重ねて試せます。シーンをオフにすると、下の各項目の効果が消えます。</p>
 <div class="groups">
-<div><h3>音の重なり</h3><div id="harmony"></div></div>
-<div><h3>空間</h3><div id="room"></div><p class="hint">残響は全体に、左右移動は旋律にかかります。</p></div>
+<div><h3>音の重なり</h3><div id="harmony"></div><div id="writing"></div>
+<p class="hint">自動作曲を上げると、ドローンと旋律に和声進行、繰り返し、変奏、休符が加わります。</p></div>
+<div><h3>空間</h3><div id="room"></div><div id="balance"></div><p class="hint">残響は全体に、左右移動は旋律にかかります。自動バランスは音の重なりと音量の上昇を抑えます。</p></div>
 <div><h3>音量の変化</h3><div id="modulation"></div><p class="hint">変調の深さが0%のとき、周波数は音に影響しません。</p></div>
 <div><h3>自動配合</h3><div id="adaptive"></div>
 <p class="hint">開始時刻、経過時間、同じモードの直近30件の評価で主要3音の比率を調整します。矢印はSound Mixの順です。</p>
@@ -66,10 +69,15 @@
 <section class="panel">
 <div class="section-heading"><div><p class="eyebrow">保存</p><h2>試聴設定</h2></div></div>
 <div class="actions"><button id="export">JSONを書き出す</button><button id="import">JSONを読み込む</button><input id="file" type="file" accept="application/json" hidden></div>
-<p class="hint">現在の設定と音量で冒頭30秒を生成します。48 kHz・16 bit・ステレオ</p>
+<p class="hint">現在の設定と音量で冒頭から生成します。48 kHz・16 bit・ステレオ</p>
+<label>書き出す長さ <select id="length"><option value="short">30秒</option><option value="cycle">作曲の1周期</option></select></label>
 <button id="wav">WAVを書き出す</button>
 <p class="hint">設定と評価履歴はこのブラウザ内に保存されます。</p>
 <div class="actions"><button id="like">好き</button><button id="dislike">苦手</button><button id="history">評価履歴</button></div>
+<h3>好みの配合</h3>
+<p class="hint">同じモードの「好き」と「苦手」を比べ、環境音や音色の変更を最大3件提案します。</p>
+<div class="actions"><button id="recommend">提案を見る</button><button id="take" disabled>反映する</button><button id="undo" disabled>元に戻す</button></div>
+<p id="advice" role="status"></p>
 <div id="records"></div>
 </section>
 </main>

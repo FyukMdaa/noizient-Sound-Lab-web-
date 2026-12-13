@@ -89,3 +89,37 @@ for(const mode of ['focus','sleep']){
     console.log('scene',mode,rate,'passed');
   }
 }
+
+import {programs,programSettings,napSeconds,napGain} from '../core/programs.mjs';
+import {suggestLevels} from '../core/adapt.mjs';
+assert.equal(napGain(45),1);
+assert.equal(napGain(22.5),.5);
+assert.equal(napGain(0),0);
+for(const key of Object.keys(programs)){
+  const preset=programSettings(key);
+  const profile=fs.readFileSync('assets/'+preset.mode+'.bin');
+  const options={...preset,profile,module,seed:42,volume:50,inputs:learned};
+  const muted=programSettings(key);
+  muted.scene.fill(0);
+  const feedback=[{settings:preset,sign:1},{settings:muted,sign:-1}];
+  assert.deepEqual(suggestLevels(preset,feedback.slice(0,1)),[]);
+  const advice=suggestLevels(preset,feedback);
+  assert.ok(advice.length>0 && advice.length<=3);
+  assert.ok(advice.every(c=>c.group==="scene" && c.value>c.baseline && c.value<=c.baseline+8));
+  for(const rate of [44100,48000]){
+    const wav=renderWav(options,rate,1);
+    assert.deepEqual(wav,renderWav(options,rate,1));
+    for(const score of [[0,preset.score[1]],[preset.score[0],0]]){
+      assert.ok(!Buffer.from(wav).equals(Buffer.from(renderWav({...options,score},rate,1))));
+    }
+    const engine=new Engine(options,rate);
+    assert.equal(engine.remaining,key==="nap"?rate*napSeconds:Infinity);
+    if(key==="nap"){
+      engine.remaining=75;
+      assert.ok(engine.render(128).slice(148).every(x=>x===0));
+      assert.equal(engine.remaining,0);
+    }
+    engine.close();
+  }
+  console.log(key,"passed");
+}
