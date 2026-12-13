@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>noizient Sound Lab</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><span>noizient</span><span class="muted">Sound Lab</span></header>
+<main>
+<section class="intro">
+<p class="eyebrow">音響の研究と試聴</p>
+<h1>音を作り、<br>聴き比べる。</h1>
+<p class="muted">FocusとSleepの音響を連続生成し、配合の変化を確かめます。</p>
+</section>
+<section class="panel">
+<div class="section-heading"><div><p class="eyebrow">再生</p><h2>サウンドスケープ</h2></div><output id="clock">00:00</output></div>
+<div class="modes" role="group" aria-label="モード"><button id="focus" aria-pressed="true">Focus</button><button id="sleep" aria-pressed="false">Sleep</button></div>
+<div class="transport">
+<button id="play" class="primary">再生</button>
+<label>音量 <output id="volume-value">30%</output><input id="volume" type="range" min="0" max="100" value="30"></label>
+</div>
+<p id="status" role="status" aria-live="polite">停止中</p>
+</section>
+<section class="panel">
+<div class="section-heading"><div><p class="eyebrow">配合</p><h2>Sound Mix</h2></div><span class="muted">再生中も調整可能</span></div>
+<div id="mix"></div>
+<label>Sleepの導入時間 <select id="intro"><option value="2">2分</option><option value="5">5分</option><option value="10" selected>10分</option><option value="20">20分</option><option value="40">40分</option></select></label>
+<label>シード <input id="seed" type="number" min="0" max="4294967295" value="42"></label>
+<p class="hint">モード、導入時間、シードは次の再生から反映されます。</p>
+</section>
+<section class="panel">
+<div class="section-heading"><div><p class="eyebrow">比較</p><h2>A / B</h2></div></div>
+<p class="muted">現在の配合を保存し、同じ音の流れの中で切り替えます。</p>
+<div class="actions"><button id="save-a">Aに保存</button><button id="save-b">Bに保存</button><button id="use-a">Aを適用</button><button id="use-b">Bを適用</button></div>
+<p id="compare-status" role="status">AとBは未保存です。</p>
+</section>
+<section class="panel">
+<div class="section-heading"><div><p class="eyebrow">分析</p><h2>スペクトル</h2></div><span class="muted">出力音声</span></div>
+<canvas id="spectrum" width="1024" height="240" aria-label="再生中の周波数スペクトル"></canvas>
+</section>
+<section class="panel">
+<div class="section-heading"><div><p class="eyebrow">保存</p><h2>試聴設定</h2></div></div>
+<div class="actions"><button id="export">JSONを書き出す</button><button id="import">JSONを読み込む</button><input id="file" type="file" accept="application/json" hidden></div>
+<p class="hint">設定と評価履歴はこのブラウザ内に保存されます。</p>
+<div class="actions"><button id="like">好き</button><button id="dislike">苦手</button><button id="history">評価履歴</button></div>
+<div id="records"></div>
+</section>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>

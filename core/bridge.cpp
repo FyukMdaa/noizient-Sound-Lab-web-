@@ -1,0 +1,57 @@
+#include "overlay.h"
+#include <memory>
+#include <vector>
+
+using namespace noizient;
+
+namespace {
+struct Engine {
+    Profile profile;
+    std::array<double,3> mix;
+    Layers layers;
+    std::unique_ptr<FocusRenderer> focus;
+    std::unique_ptr<SleepRenderer> sleep;
+    std::unique_ptr<AmbientOverlay> overlay;
+    uint64_t frames = 0;
+    int rate;
+    Engine(bool isSleep, const uint8_t* data, size_t size, int sampleRate, uint32_t seed, int duration)
+        : profile(isSleep, std::vector<uint8_t>(data,data+size)),
+          mix(isSleep ? std::array<double,3>{58,44,57} : std::array<double,3>{68,43,39}),
+          layers(isSleep ? Layers{0,21,65,80,15,0,0,9,15,28,28,80}
+                         : Layers{45,21,0,78,32,19,9,22,38,58,42,80}), rate(sampleRate) {
+        if (profile.levels.empty()) return;
+        if (isSleep) {
+            auto coefficients=calibrate(profile,std::min(rate,24000));
+            sleep=std::make_unique<SleepRenderer>(profile,rate,seed,mix,duration,coefficients);
+        } else {
+            focus=std::make_unique<FocusRenderer>(profile,rate,seed,mix);
+        }
+        overlay=std::make_unique<AmbientOverlay>(rate,seed,layers);
+    }
+};
+}
+extern "C" {
+Engine* lab_create(int sleep,const uint8_t* bytes,int size,int rate,uint32_t seed,int duration) {
+    if (!bytes || size<=0 || rate<8000 || rate>192000 || duration<120) return nullptr;
+    auto engine=std::make_unique<Engine>(sleep!=0,bytes,size,rate,seed,duration);
+    return engine->overlay ? engine.release() : nullptr;
+}
+void lab_destroy(Engine* engine) { delete engine; }
+void lab_mix(Engine* engine,int index,double value) {
+    if (engine && index>=0 && index<3 && std::isfinite(value)) engine->mix[index]=std::clamp(value,0.,100.);
+}
+void lab_render(Engine* engine,float* output,int count) {
+    if (!engine || !output || count<0) return;
+    for (int i=0;i<count;++i) {
+        auto sample=engine->focus ? engine->focus->sample(engine->mix) : engine->sleep->sample(engine->mix);
+        engine->overlay->add(sample,engine->layers,engine->sleep ? 0 : 2,false,[](Event){});
+        const double ramp=1-std::exp(-double(engine->frames++)/(engine->rate*.45));
+        for(int ch=0;ch<2;++ch) {
+            double value=(ch ? sample.r : sample.l)*.72*ramp;
+            if (!std::isfinite(value)) value=0;
+            double absolute=std::abs(value);
+            output[i*2+ch]=absolute<=.85 ? value : std::copysign(.85+.14*std::tanh((absolute-.85)/.14),value);
+        }
+    }
+}
+}
