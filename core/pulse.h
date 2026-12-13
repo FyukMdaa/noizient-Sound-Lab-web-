@@ -1,10 +1,11 @@
 #pragma once
-#include "dsp.h"
+#include "pads.h"
 
 namespace noizient {
 // One continuous transport. Step zero is the downbeat. All musical decisions
 // use the step number and seed, independent of callback size and noise draws.
 class Pulse {
+    Pads pads;
     enum Param { Tempo,Density,Sync,Swing,Ghost,Weight,Soft,Variation,Repeat,
                  Resonance,Width,Bright,Motion,Count };
     std::array<double,Count> target{110,.72,0,0,.1,.6,.7,.3,.5,.5,.6,.4,0},v{};
@@ -33,6 +34,7 @@ class Pulse {
     void refresh(uint64_t frame,const std::array<double,3>& mix) {
         for(int i=0;i<Count;++i) v[i]=frame?lerp(v[i],target[i],glide):target[i];
         for(int i=0;i<3;++i) gain[i]=frame?lerp(gain[i],mix[i]*.01,glide):mix[i]*.01;
+        pads.refresh(frame==0,glide);
         const double bars=position/16;
         // Independent cycles keep the same tempo under a changing arrangement.
         const double motion=v[Motion], rise=.5-.5*std::cos(tau*bars/32);
@@ -80,6 +82,7 @@ class Pulse {
             tickLevel=(slot%4==2?1.:slot%2?.35:.58)*std::sqrt(density);
             pan=.42*decisions.white();
         }
+        pads.trigger(seed,bar,slot,int(1./dt+.5),half);
         ++step;
         next=double(step)+(step%2?.32*v[Swing]:0.);
     }
@@ -97,9 +100,11 @@ public:
         }
     }
     void set(int index,double value){
+        if(index>=Count) pads.set(index-Count,value);
         if(index>=0 && index<Count && std::isfinite(value))
             target[index]=index==Tempo?std::clamp(value,70.,130.):unit(value*.01);
     }
+    int currentPad() const {return pads.current();}
     uint32_t currentStep() const {return uint32_t(step?step-1:0);}
     Stereo sample(uint64_t frame,const std::array<double,3>& mix){
         if((frame&127)==0) refresh(frame,mix);
@@ -142,6 +147,7 @@ public:
             center+=level*(.026*(a+b)+.051*v[Resonance]*ring);
             side+=level*(.035*(a-b)+.068*v[Resonance]*ring)*(i%2?1:-1);
         }
+        pads.add(center,side,std::max({gain[0],gain[1],gain[2]}));
         return {center+side,center-side};
     }
     // High-pass only the side signal, after diffusion. Preserve the mono sum.

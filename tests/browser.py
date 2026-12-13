@@ -85,6 +85,11 @@ with sync_playwright() as p:
     page.click("#play")
     page.click("#pulse")
     assert page.locator("#pulse-controls").is_visible()
+    page.click("#pads button:first-child")
+    page.wait_for_selector("text=試聴中",timeout=5000)
+    assert page.inner_text("#play")=="再生"
+    page.click("#pads-auto")
+    assert page.inner_text("#pads-auto")=="自動演奏 OFF"
     assert not page.locator("#normal-scene").is_visible()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.click("#save-a")
@@ -99,7 +104,11 @@ with sync_playwright() as p:
     page.click("#save-b")
     page.click("#use-a")
     assert tempo.input_value()=="120"
+    assert page.inner_text("#pads-auto")=="自動演奏 OFF"
     page.click("#use-b")
+    assert page.inner_text("#pads-auto")=="自動演奏 ON"
+    page.click("#pads button+button")
+    assert page.locator("#pads button+button").first.get_attribute("aria-pressed")=="false"
     assert tempo.input_value()=="130"
     with page.expect_download() as download:
         page.click("#export")
@@ -112,6 +121,7 @@ with sync_playwright() as p:
     page.wait_for_selector("text=設定を読み込みました")
     assert tempo.input_value()=="130"
     page.reload()
+    assert page.locator("#pads button+button").first.get_attribute("aria-pressed")=="false"
     assert tempo.input_value()=="130"
     assert not errors, errors
     browser.close()

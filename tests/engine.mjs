@@ -179,3 +179,25 @@ for(const program of Object.keys(pulsePrograms)){
     console.log(program,rate,'Pulse passed');
   }
 }
+import {makeAudition,kit,validPads} from '../core/pulse.mjs';
+assert.ok(validPads(kit("steady")));
+assert.ok(!validPads([100,70]));
+for(const rate of [44100,48000]){
+  const audition=makeAudition(module,rate);
+  const distinct=new Set();
+  for(let key=0;key<8;key++){
+    const sound=audition(key);
+    assert.ok(sound.every(v=>Number.isFinite(v)&&Math.abs(v)<.5));
+    assert.ok(sound.slice(-128).every(v=>v===0));
+    const energy=sound.reduce((sum,v)=>sum+v*v,0);
+    assert.ok(energy>0);
+    distinct.add(energy);
+  }
+  assert.equal(distinct.size,8);
+  const options={...pulseSettings("broken"),module,seed:42,volume:60};
+  const legacy=Buffer.from(renderWav({...options,pads:undefined},rate,3));
+  const withPads=pads=>Buffer.from(renderWav({...options,pads},rate,3));
+  assert.ok(legacy.equals(withPads(kit("broken",false))));
+  assert.ok(legacy.equals(withPads([100,75,100,...Array(8).fill(0)])));
+  assert.ok(!legacy.equals(withPads(options.pads)));
+}

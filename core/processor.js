@@ -24,7 +24,7 @@ class NoizientProcessor extends AudioWorkletProcessor {
     }
     if(this.pulse){
       const step=this.engine.api.lab_step(this.engine.handle);
-      if(step!==this.step){this.step=step;this.port.postMessage(step)}
+      if(step!==this.step){this.step=step;this.port.postMessage({step,pad:this.engine.api.lab_lastpad(this.engine.handle)})}
     }
     if(this.engine.remaining===0){
       this.port.postMessage("finished");

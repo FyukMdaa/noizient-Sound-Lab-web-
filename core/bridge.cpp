@@ -58,6 +58,13 @@ Engine* lab_create(int mode,const uint8_t* bytes,int size,int rate,uint32_t seed
     auto engine=std::make_unique<Engine>(mode,bytes,size,rate,seed,duration,initial);
     return engine->overlay ? engine.release() : nullptr;
 }
+void lab_pad(int key,int rate,float* output,int count){
+    if(key<0 || key>=8 || rate<8000 || rate>192000 || !output || count<0) return;
+    PadVoice voice;
+    voice.start(key,rate,261.626,.95,0,42);
+    for(int i=0;i<count;i++) output[i]=voice.sample()*.72;
+}
+int lab_lastpad(Engine* engine){return engine && engine->pulse ? engine->pulse->currentPad() : -1;}
 uint32_t lab_step(Engine* engine) {
     return engine && engine->pulse ? engine->pulse->currentStep() : 0;
 }

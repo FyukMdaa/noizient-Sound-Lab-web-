@@ -12,7 +12,7 @@ export const pulsePrograms={
 };
 export function pulseSettings(program){
   const p=pulsePrograms[program];
-  return {mode:"pulse",program,mix:p.mix.slice(),pulse:p.pulse.slice(),intro:10,pattern:0,
+  return {mode:"pulse",program,pads:kit(program),mix:p.mix.slice(),pulse:p.pulse.slice(),intro:10,pattern:0,
     layers:[0,21,0,70,0,0,0,0,30,38,24,80,0,0,0,0],tone:[0,0,90],
     scene:[0,0,0,0,0,0,12,p.room,0,0],score:[0,100],inputs:null};
 }
@@ -24,4 +24,35 @@ export function exportFrames(data,rate){
   if(!data.cycle) return rate*30;
   if(data.mode==="pulse") return Math.round(rate*32*4*60/data.pulse[0]);
   return rate*(data.mode==="sleep"?184:120);
+}
+
+export const padNames=["木片","陶器","フェルト鍵盤","ミュート弦","ガラス","水滴","ブラシ","逆再生風"];
+const kits={
+  steady:[62,52,0,2,3,6],
+  broken:[74,73,0,1,3,5,6],
+  atmospheric:[65,48,2,4,5,7],
+  adaptive:[68,62,0,1,2,3,4,5,6,7]
+};
+export function kit(program,enabled=true){
+  const [volume,density,...keys]=kits[program];
+  return [enabled?100:0,volume,density,...padNames.map((_,i)=>keys.includes(i)?100:0)];
+}
+export function validPads(a){
+  return Array.isArray(a)&&a.length===11&&a.every((v,i)=>i===1||i===2?
+    Number.isFinite(v)&&v>=0&&v<=100:v===0||v===100);
+}
+export function makeAudition(module,rate){
+  const api=new WebAssembly.Instance(module).exports;
+  api._initialize?.();
+  const count=Math.ceil(rate*1.6),ptr=api.malloc(count*4);
+  const samples=new Float32Array(api.memory.buffer,ptr,count);
+  const cache=[];
+  return key=>{
+    if(!Number.isInteger(key)||key<0||key>=8)throw new RangeError("pad");
+    if(!cache[key]){
+      api.lab_pad(key,rate,ptr,count);
+      cache[key]=samples.slice();
+    }
+    return cache[key];
+  };
 }

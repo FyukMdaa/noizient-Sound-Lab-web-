@@ -1,4 +1,4 @@
-import {pulsePrograms,pulseSettings,pulseNames,validPulse,exportFrames} from "./core/pulse.mjs";
+import {makeAudition,padNames,kit,validPads,pulsePrograms,pulseSettings,pulseNames,validPulse,exportFrames} from "./core/pulse.mjs";
 import {programs,programSettings,napSeconds} from "./core/programs.mjs";
 import {capture,suggestLevels} from "./core/adapt.mjs";
 const $ = id => document.getElementById(id);
@@ -30,13 +30,77 @@ function describeInputs(){
     bias.map(v=>v>50.01?"↑":v<49.99?"↓":"–").join("  ");
 }
 const grid=Array.from({length:16},()=>$("transport-grid").appendChild(document.createElement("i")));
-function showStep(index){
+let audition,preview,previewGain,previewTimer;
+function closePreview(){
+  clearTimeout(previewTimer);
+  preview?.close();
+  preview=previewGain=null;
+}
+async function listenPad(i){
+  try{
+    if(!master && !preview){
+      preview=new AudioContext();
+      previewGain=preview.createGain();
+      previewGain.gain.value=state.volume/100;
+      previewGain.connect(preview.destination);
+    }
+    const output=master??previewGain,ctx=output.context;
+    if(output===previewGain) clearTimeout(previewTimer);
+    await ctx.resume();
+    const module=await asset("core/engine.wasm");
+    if(ctx.state==="closed"||state.mode!=="pulse")return;
+    audition??=makeAudition(module,48000);
+    const samples=audition(i);
+    const source=ctx.createBufferSource();
+    source.buffer=ctx.createBuffer(1,samples.length,48000);
+    source.buffer.copyToChannel(samples,0);
+    source.connect(output);
+    source.start();
+    $("pad-status").textContent="試聴中　"+padNames[i];
+    source.onended=()=>{
+      source.disconnect();
+      if($("pad-status").textContent==="試聴中　"+padNames[i]) $("pad-status").textContent="";
+    };
+    if(output===previewGain)previewTimer=setTimeout(closePreview,2000);
+  }catch{
+    closePreview();
+    $("pad-status").textContent="試聴できませんでした";
+  }
+}
+function switchPad(index){
+  state.pads[index]=100-state.pads[index];
+  node?.port.postMessage({type:"mix",index:52+index,value:state.pads[index]});
+  displayPads();persist();
+}
+const pads=padNames.map((name,i)=>{
+  const cell=document.createElement("div"),hit=document.createElement("button"),use=document.createElement("button");
+  hit.textContent=name;hit.setAttribute("aria-label",name+"を試聴");
+  hit.onclick=()=>listenPad(i);
+  use.setAttribute("aria-label",name+"を自動演奏に使用");
+  use.onclick=()=>switchPad(i+3);
+  cell.append(hit,use);$("pads").append(cell);
+  return {hit,use};
+});
+$("pads-auto").onclick=()=>switchPad(0);
+function displayPads(){
+  const enabled=!!state.pads[0];
+  $("pads-auto").textContent=enabled?"自動演奏 ON":"自動演奏 OFF";
+  $("pads-auto").setAttribute("aria-pressed",String(enabled));
+  pads.forEach(({use},i)=>{
+    const active=!!state.pads[i+3];
+    use.setAttribute("aria-pressed",String(active));
+    use.textContent=active?"✓":"＋";
+  });
+  $("pads-empty").hidden=!enabled||state.pads.slice(3).some(Boolean);
+}
+function showStep(index,pad=-1){
+  pads.forEach(({hit},i)=>hit.classList.toggle("sounding",i===pad));
   grid.forEach((cell,i)=>cell.classList.toggle("current",index>=0 && i===index%16));
   $("bar").textContent=index<0?"再生中も切り替えられます":
     (1+Math.floor(index/16))+" 小節目　／　"+(1+Math.floor(index%16/4))+" 拍目";
 }
 function sendMix(){
-  const params=[...state.mix,...state.layers,state.pattern,...state.scene,...currentInputs(),...state.score,...state.tone,...(state.pulse??[])];
+  const params=[...state.mix,...state.layers,state.pattern,...state.scene,...currentInputs(),...state.score,...state.tone,...(state.pulse??[]),...(state.pads??[])];
   params.forEach((value,index)=>node?.port.postMessage({type:"mix",index,value}));
 }
 function updateLength(){
@@ -50,7 +114,7 @@ for(const [key,preset] of Object.entries(pulsePrograms)){
   button.dataset.key=key;
   button.onclick=()=>{
     const next=pulseSettings(key);
-    state.program=key;state.pulse=next.pulse;state.mix=next.mix;
+    state.program=key;state.pulse=next.pulse;state.pads=next.pads;state.mix=next.mix;
     state.scene[7]=next.scene[7];
     sendMix();updateMode();persist();
   };
@@ -117,7 +181,10 @@ function updateMode(){
   $("pulse-presets").hidden=$("pulse-controls").hidden=!isPulse;
   $(isPulse?"pulse-source":"normal-source").append($("source-tools"));
   $("seed-hint").textContent=isPulse?"シードは停止中に変更できます。":"シードと導入時間は停止中に変更できます。";
+  $("pad-bank").hidden=!isPulse;
   if(isPulse){
+    displayPads();
+    sliders("pad-mix",["装飾音量","鳴らす頻度"],state.pads,1,3,52);
     for(const b of $("pulse-buttons").children) b.setAttribute("aria-pressed",String(b.dataset.key===state.program));
     for(const [id,start,end] of [["groove",0,5],["weight",5,7],["form",7,9],["colour",9,12],["motion",12,13]])
       sliders(id,pulseNames,state.pulse,start,end,39);
@@ -184,14 +251,14 @@ $("pattern").onchange=()=>{
 };
 function compatible(s){
   const defaults=definitions[s.mode];
-  return {pulse:s.mode==="pulse"?s.pulse.slice():undefined,tone:(s.tone??[0,0,90]).slice(),program:s.program??"",score:(s.score??[0,0]).slice(),mode:s.mode,mix:s.mix.slice(),intro:s.intro,seed:s.seed,volume:s.volume,
+  return {pads:s.mode==="pulse"?(s.pads?.slice()??kit(s.program,false)):undefined,pulse:s.mode==="pulse"?s.pulse.slice():undefined,tone:(s.tone??[0,0,90]).slice(),program:s.program??"",score:(s.score??[0,0]).slice(),mode:s.mode,mix:s.mix.slice(),intro:s.intro,seed:s.seed,volume:s.volume,
     scene:(s.scene??neutral).slice(),inputs:s.inputs?.slice()??null,
     layers:(s.layers??defaults.layers).slice(),pattern:s.pattern??defaults.pattern};
 }
 function validMix(mix){return Array.isArray(mix)&&mix.length===3&&mix.every(v=>Number.isFinite(v)&&v>=0&&v<=100)}
 function validSettings(s){
   return s&&typeof s.mode==="string"&&Object.hasOwn(definitions,s.mode)&&validMix(s.mix)&&
-    (s.mode==="pulse" ? (typeof s.program==="string"&&Object.hasOwn(pulsePrograms,s.program)&&validPulse(s.pulse)&&
+    (s.mode==="pulse" ? (typeof s.program==="string"&&Object.hasOwn(pulsePrograms,s.program)&&validPulse(s.pulse)&&(s.pads===undefined||validPads(s.pads))&&
       s.layers?.[0]===0 && s.tone?.[0]===0 && s.tone?.[1]===0 && s.scene?.[0]===0 && s.scene?.[1]===0) :
       s.program===undefined||s.program===""||(typeof s.program==="string"&&Object.hasOwn(programs,s.program)&&programs[s.program].mode===s.mode))&&
     (s.tone===undefined||validMix(s.tone))&&
@@ -221,6 +288,7 @@ function restore(){
   }catch{}
 }
 function stop(){
+  closePreview();
   showStep(-1);
   generation++;$("program").disabled=false;
   cancelAnimationFrame(animation);clearInterval(tick);
@@ -268,7 +336,7 @@ async function play(){
       processorOptions:{module,profile,...snapshot(),inputs:currentInputs()}
     });
     node.port.onmessage=({data})=>{
-      if(requested===generation && typeof data==="number" && !document.hidden)showStep(data);
+      if(requested===generation && Number.isInteger(data.step) && !document.hidden)showStep(data.step,data.pad);
       if(requested===generation && data==="finished"){stop();notify("Power Napが終了しました")}
     };
     node.onprocessorerror=()=>{if(requested!==generation)return;stop();notify("音声処理を開始できませんでした")};
@@ -301,7 +369,7 @@ function draw(){
 }
 function resetMode(mode){
   if(mode==="pulse"){Object.assign(state,pulseSettings("steady"));return}
-  state.pulse=undefined;
+  state.pulse=state.pads=undefined;
   Object.assign(state,{mode,tone:instruments[mode].slice(),program:"",score:[0,0],inputs:null,scene:neutral.slice(),
     layers:definitions[mode].layers.slice(),pattern:definitions[mode].pattern,mix:definitions[mode].mix.slice()});
 }
@@ -317,7 +385,7 @@ for(const mode of ["focus","pulse","sleep"]) $(mode).onclick=()=>{
   updateMode();persist();
 };
 $("play").onclick=play;
-$("volume").oninput=()=>{state.volume=Number($("volume").value);$("volume-value").textContent=state.volume+"%";master?.gain.setTargetAtTime(state.volume/100,context.currentTime,.05);persist()};
+$("volume").oninput=()=>{state.volume=Number($("volume").value);$("volume-value").textContent=state.volume+"%";previewGain?.gain.setTargetAtTime(state.volume/100,preview.currentTime,.05);master?.gain.setTargetAtTime(state.volume/100,context.currentTime,.05);persist()};
 $("intro").onchange=()=>{state.intro=Number($("intro").value);persist()};
 $("seed").onchange=()=>{let value=Number($("seed").value);if(!Number.isInteger(value)||value<0||value>4294967295){$("seed").value=state.seed;notify("シードは0〜4294967295の整数で入力してください");return}state.seed=value;persist()};
 for(const key of ["A","B"]){
@@ -330,6 +398,7 @@ for(const key of ["A","B"]){
     if((saved.program==="nap")!==(state.program==="nap")){
       $("compare-status").textContent="Power Napは同じ終了タイマーの設定と比較できます";return;
     }
+    state.pads=saved.pads?.slice();
     state.pulse=saved.pulse?.slice();
     state.tone=saved.tone.slice();state.program=saved.program;state.score=saved.score.slice();
     state.scene=saved.scene.slice();state.inputs=saved.inputs?.slice()??null;

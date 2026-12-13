@@ -37,6 +37,14 @@
 <label>シード <input id="seed" type="number" min="0" max="4294967295" value="42"></label>
 <p class="hint"><span id="seed-hint">シードと導入時間は停止中に変更できます。</span></p>
 </section>
+<section class="panel layers" id="pad-bank" hidden>
+<div class="section-heading"><div><p class="eyebrow">装飾音</p><h2>Pulse Pads</h2></div><button id="pads-auto"></button></div>
+<p class="hint">音色名で単音を試聴。右の ✓ で自動演奏に使う音を選びます。試聴音は録音されません。</p>
+<div id="pads"></div>
+<p id="pads-empty" hidden>＋ で音色を追加してください。</p>
+<div id="pad-mix"></div>
+<span class="hint" id="pad-status" role="status"></span>
+</section>
 <section class="panel layers" id="pulse-controls" hidden>
 <div class="section-heading"><div><p class="eyebrow">リズムと音色</p><h2>Pulse</h2></div><span class="muted">16分音符 × 4拍</span></div>
 <div class="groups">
