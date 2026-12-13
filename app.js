@@ -66,9 +66,10 @@ async function play(){
   const requested=++generation;
   $("play").disabled=true;notify("音源を準備中");
   try{
+    const current=new AudioContext();context=current;
+    await current.resume();
     const {module,focus,sleep}=await loadResources();
     if(requested!==generation)return;
-    const current=new AudioContext();context=current;
     await current.audioWorklet.addModule("core/processor.js");
     if(requested!==generation){await current.close();return}
     master=current.createGain();master.gain.value=state.volume/100;
@@ -82,7 +83,6 @@ async function play(){
     node.onprocessorerror=()=>{stop();notify("音声処理を開始できませんでした")};
     state.mix.forEach((value,index)=>node.port.postMessage({type:"mix",index,value}));
     node.connect(analyser);
-    await current.resume();
     startedAt=current.currentTime;tick=setInterval(()=>{
       if(!context)return;
       const seconds=Math.floor(context.currentTime-startedAt);
