@@ -1,9 +1,10 @@
 const $ = id => document.getElementById(id);
 const definitions = {
-  focus: {mix:[68,43,39], labels:["持続音と上音","背景のざわめき","主音の脈動"]},
-  sleep: {mix:[58,44,57], labels:["低い響き","背景の質感","導入のチャイム"]}
+  focus: {layers:[45,21,0,78,32,19,9,22,38,58,42,80,0,0,0,0],pattern:2,mix:[68,43,39], labels:["持続音と上音","背景のざわめき","主音の脈動"]},
+  sleep: {layers:[0,21,65,80,15,0,0,9,15,28,28,80,0,0,0,0],pattern:0,mix:[58,44,57], labels:["低い響き","背景の質感","導入のチャイム"]}
 };
-const state={mode:"focus", mix:definitions.focus.mix.slice(), intro:10, seed:42, volume:30, slots:{A:null,B:null}};
+const layerNames=["低音ビート","テンポ","アタック","タイトさ","さざなみ","Lo-fi クラックル","鳥の声","ざわつき","発生頻度","パンの幅","パンの速さ","クラックルの柔らかさ","雨","風","ピンクノイズ","ブラウンノイズ"];
+const state={layers:definitions.focus.layers.slice(),pattern:2,mode:"focus", mix:definitions.focus.mix.slice(), intro:10, seed:42, volume:30, slots:{A:null,B:null}};
 let context,node,master,analyser,animation,startedAt=0,tick=0,generation=0;
 let resources;
 const storageKey="noizient.lab.v2";
@@ -14,33 +15,60 @@ function updateMode(){
   $("seed").value=state.seed;
   $("volume").value=state.volume;
   $("volume-value").textContent=state.volume+"%";
-  const container=$("mix");container.replaceChildren();
-  definitions[state.mode].labels.forEach((title,index)=>{
+  $("intro").disabled=!!context||state.mode==="focus";
+  $("seed").disabled=!!context;
+  $("pattern").value=state.pattern;
+  $("gate").hidden=state.pattern!==2;
+  sliders("mix",definitions[state.mode].labels,state.mix,0,3,0);
+  sliders("ambient",layerNames,state.layers,4,8,3);
+  sliders("textures",layerNames,state.layers,12,16,3);
+  sliders("beat",layerNames,state.layers,0,4,3);
+  sliders("space",layerNames,state.layers,8,12,3);
+}
+function sliders(id,names,values,start,end,offset){
+  const container=$(id);container.replaceChildren();
+  for(let index=start;index<end;index++){
+    const title=names[index],param=index+offset;
+    const unit=param===4?" BPM":"%";
     const label=document.createElement("label");
-    const amount=document.createElement("output");amount.textContent=state.mix[index]+"%";
-    const slider=document.createElement("input");slider.type="range";slider.min=0;slider.max=100;slider.value=state.mix[index];
+    const amount=document.createElement("output");amount.textContent=values[index]+unit;
+    const slider=document.createElement("input");
+    slider.type="range";slider.min=param===4?6:0;slider.max=100;slider.value=values[index];
     slider.setAttribute("aria-label",title);
     slider.oninput=()=>{
-      state.mix[index]=Number(slider.value);amount.textContent=slider.value+"%";
-      node?.port.postMessage({type:"mix",index,value:state.mix[index]});persist();
+      values[index]=Number(slider.value);amount.textContent=slider.value+unit;
+      node?.port.postMessage({type:"mix",index:param,value:values[index]});persist();
     };
     label.append(document.createTextNode(title),amount,slider);container.append(label);
-  });
+  }
+}
+$("pattern").onchange=()=>{
+  state.pattern=Number($("pattern").value);
+  $("gate").hidden=state.pattern!==2;
+  node?.port.postMessage({type:"mix",index:19,value:state.pattern});persist();
+};
+function compatible(s){
+  const defaults=definitions[s.mode];
+  return {mode:s.mode,mix:s.mix.slice(),intro:s.intro,seed:s.seed,volume:s.volume,
+    layers:(s.layers??defaults.layers).slice(),pattern:s.pattern??defaults.pattern};
 }
 function validMix(mix){return Array.isArray(mix)&&mix.length===3&&mix.every(v=>Number.isFinite(v)&&v>=0&&v<=100)}
 function validSettings(s){
-  return s&&Object.hasOwn(definitions,s.mode)&&validMix(s.mix)&&
+  return s&&typeof s.mode==="string"&&Object.hasOwn(definitions,s.mode)&&validMix(s.mix)&&
+    (s.layers===undefined||(Array.isArray(s.layers)&&s.layers.length===16&&s.layers[1]>=6&&
+      s.layers.every(v=>Number.isFinite(v)&&v>=0&&v<=100)))&&
+    (s.pattern===undefined||[0,1,2].includes(s.pattern))&&
     [2,5,10,20,40].includes(s.intro)&&Number.isInteger(s.seed)&&s.seed>=0&&s.seed<=4294967295&&
     Number.isFinite(s.volume)&&s.volume>=0&&s.volume<=100;
 }
-function snapshot(){return {mode:state.mode,mix:state.mix.slice(),intro:state.intro,seed:state.seed,volume:state.volume}}
+function snapshot(){return compatible(state)}
 function persist(){try{localStorage.setItem(storageKey,JSON.stringify({schema:"noizient.soundlab/2",settings:snapshot(),slots:state.slots}))}catch{notify("ブラウザに設定を保存できませんでした")}}
 function restore(){
   try{
     const saved=JSON.parse(localStorage.getItem(storageKey));
     if(saved?.schema==="noizient.soundlab/2"&&validSettings(saved.settings)){
-      Object.assign(state,saved.settings,{mix:saved.settings.mix.slice()});
-      if(saved.slots) for(const key of ["A","B"]) if(validSettings(saved.slots[key])) state.slots[key]=saved.slots[key];
+      Object.assign(state,compatible(saved.settings));
+      if(saved.slots) for(const key of ["A","B"]) if(validSettings(saved.slots[key])) state.slots[key]=compatible(saved.slots[key]);
     }
   }catch{}
 }
@@ -49,6 +77,8 @@ function stop(){
   cancelAnimationFrame(animation);clearInterval(tick);
   if(node){node.port.postMessage({type:"close"});node.disconnect();node=null}
   if(context){context.close();context=null}
+  master=null;analyser=null;
+  $("intro").disabled=state.mode==="focus";$("seed").disabled=false;
   $("play").textContent="再生";$("play").disabled=false;$("clock").textContent="00:00";
   notify("停止中");
 }
@@ -67,6 +97,7 @@ async function play(){
   $("play").disabled=true;notify("音源を準備中");
   try{
     const current=new AudioContext();context=current;
+    $("intro").disabled=true;$("seed").disabled=true;
     await current.resume();
     const {module,focus,sleep}=await loadResources();
     if(requested!==generation)return;
@@ -78,10 +109,10 @@ async function play(){
     const profile=(state.mode==="focus"?focus:sleep).slice(0);
     node=new AudioWorkletNode(current,"noizient-engine",{
       numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[2],
-      processorOptions:{module,profile,mode:state.mode,seed:state.seed,intro:state.intro}
+      processorOptions:{module,profile,...snapshot()}
     });
-    node.onprocessorerror=()=>{stop();notify("音声処理を開始できませんでした")};
-    state.mix.forEach((value,index)=>node.port.postMessage({type:"mix",index,value}));
+    node.onprocessorerror=()=>{if(requested!==generation)return;stop();notify("音声処理を開始できませんでした")};
+
     node.connect(analyser);
     startedAt=current.currentTime;tick=setInterval(()=>{
       if(!context)return;
@@ -90,7 +121,7 @@ async function play(){
     },250);
     $("play").textContent="停止";$("play").disabled=false;notify("再生中");
     draw();
-  }catch(error){stop();notify(error.message||"音声を開始できませんでした")}
+  }catch(error){if(requested!==generation)return;stop();notify(error.message||"音声を開始できませんでした")}
 }
 function draw(){
   if(!analyser)return;
@@ -109,7 +140,7 @@ function draw(){
 }
 for(const mode of ["focus","sleep"]) $(mode).onclick=()=>{
   if(state.mode===mode)return;
-  stop();state.mode=mode;state.mix=definitions[mode].mix.slice();updateMode();persist();
+  stop();state.mode=mode;state.layers=definitions[mode].layers.slice();state.pattern=definitions[mode].pattern;state.mix=definitions[mode].mix.slice();updateMode();persist();
 };
 $("play").onclick=play;
 $("volume").oninput=()=>{state.volume=Number($("volume").value);$("volume-value").textContent=state.volume+"%";master?.gain.setTargetAtTime(state.volume/100,context.currentTime,.05);persist()};
@@ -122,7 +153,8 @@ for(const key of ["A","B"]){
     if(saved.mode!==state.mode||saved.seed!==state.seed||saved.intro!==state.intro){
       $("compare-status").textContent="モード・シード・導入時間が異なるため適用できません";return;
     }
-    state.mix=saved.mix.slice();state.mix.forEach((value,index)=>node?.port.postMessage({type:"mix",index,value}));
+    state.mix=saved.mix.slice();state.layers=saved.layers.slice();state.pattern=saved.pattern;
+    [...state.mix,...state.layers,state.pattern].forEach((value,index)=>node?.port.postMessage({type:"mix",index,value}));
     updateMode();persist();$("compare-status").textContent=key+"の配合を適用しました";
   };
 }
@@ -135,8 +167,8 @@ $("file").onchange=async event=>{
     const data=JSON.parse(await file.text());
     if(data.schema!=="noizient.soundlab/2"||!validSettings(data.settings))throw new Error("設定の形式が不正です");
     const slots={A:null,B:null};
-    for(const key of ["A","B"]) if(data.slots?.[key]!=null){if(!validSettings(data.slots[key]))throw new Error("比較設定が不正です");slots[key]=data.slots[key]}
-    stop();Object.assign(state,data.settings,{mix:data.settings.mix.slice(),slots});updateMode();persist();notify("設定を読み込みました");
+    for(const key of ["A","B"]) if(data.slots?.[key]!=null){if(!validSettings(data.slots[key]))throw new Error("比較設定が不正です");slots[key]=compatible(data.slots[key])}
+    stop();Object.assign(state,compatible(data.settings),{slots});updateMode();persist();notify("設定を読み込みました");
   }catch(error){notify(error.message||"設定を読み込めませんでした")}
   event.target.value="";
 };
@@ -153,4 +185,21 @@ $("history").onclick=()=>{
 };
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&node){cancelAnimationFrame(animation);draw()}});
 window.addEventListener("pagehide",stop);
+$("wav").onclick=async()=>{
+  const settings=snapshot(),button=$("wav");
+  button.disabled=true;button.textContent="生成中…";
+  let worker;
+  try{
+    const {module,focus,sleep}=await loadResources();
+    worker=new Worker("core/export.mjs",{type:"module"});
+    const bytes=await new Promise((resolve,reject)=>{
+      worker.onmessage=e=>resolve(e.data);
+      worker.onerror=worker.onmessageerror=reject;
+      worker.postMessage({...settings,module,profile:settings.mode==="focus"?focus:sleep});
+    });
+    download("noizient-"+settings.mode+"-"+settings.seed+".wav",new Blob([bytes],{type:"audio/wav"}));
+  }catch{notify("WAVを書き出せませんでした")}
+  finally{worker?.terminate();button.disabled=false;button.textContent="WAVを書き出す"}
+};
 restore();updateMode();
+if(state.slots.A||state.slots.B) $("compare-status").textContent=["A","B"].filter(k=>state.slots[k]).join("・")+" 保存済み";

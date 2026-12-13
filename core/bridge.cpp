@@ -1,4 +1,5 @@
 #include "overlay.h"
+#include "textures.h"
 #include <memory>
 #include <vector>
 
@@ -9,16 +10,29 @@ struct Engine {
     Profile profile;
     std::array<double,3> mix;
     Layers layers;
+    Textures textures;
+    std::array<double,4> extra{};
+    int pattern;
+    void set(int index, double value) {
+        if (!std::isfinite(value) || index<0 || index>19) return;
+        value=std::clamp(value,0.,100.);
+        if(index<3) mix[index]=value;
+        else if(index<15) layers[index-3]=index==4 ? std::max(6.,value) : value;
+        else if(index<19) extra[index-15]=value;
+        else pattern=std::min(2,int(value));
+    }
     std::unique_ptr<FocusRenderer> focus;
     std::unique_ptr<SleepRenderer> sleep;
     std::unique_ptr<AmbientOverlay> overlay;
     uint64_t frames = 0;
     int rate;
-    Engine(bool isSleep, const uint8_t* data, size_t size, int sampleRate, uint32_t seed, int duration)
+    Engine(bool isSleep, const uint8_t* data, size_t size, int sampleRate, uint32_t seed, int duration, const double* initial)
         : profile(isSleep, std::vector<uint8_t>(data,data+size)),
           mix(isSleep ? std::array<double,3>{58,44,57} : std::array<double,3>{68,43,39}),
           layers(isSleep ? Layers{0,21,65,80,15,0,0,9,15,28,28,80}
-                         : Layers{45,21,0,78,32,19,9,22,38,58,42,80}), rate(sampleRate) {
+                         : Layers{45,21,0,78,32,19,9,22,38,58,42,80}),
+          textures(sampleRate,seed), pattern(isSleep ? 0 : 2), rate(sampleRate) {
+        if(initial) for(int i=0;i<20;++i) set(i,initial[i]);
         if (profile.levels.empty()) return;
         if (isSleep) {
             auto coefficients=calibrate(profile,std::min(rate,24000));
@@ -31,20 +45,21 @@ struct Engine {
 };
 }
 extern "C" {
-Engine* lab_create(int sleep,const uint8_t* bytes,int size,int rate,uint32_t seed,int duration) {
+Engine* lab_create(int sleep,const uint8_t* bytes,int size,int rate,uint32_t seed,int duration,const double* initial=nullptr) {
     if (!bytes || size<=0 || rate<8000 || rate>192000 || duration<120) return nullptr;
-    auto engine=std::make_unique<Engine>(sleep!=0,bytes,size,rate,seed,duration);
+    auto engine=std::make_unique<Engine>(sleep!=0,bytes,size,rate,seed,duration,initial);
     return engine->overlay ? engine.release() : nullptr;
 }
 void lab_destroy(Engine* engine) { delete engine; }
 void lab_mix(Engine* engine,int index,double value) {
-    if (engine && index>=0 && index<3 && std::isfinite(value)) engine->mix[index]=std::clamp(value,0.,100.);
+    if(engine) engine->set(index,value);
 }
 void lab_render(Engine* engine,float* output,int count) {
     if (!engine || !output || count<0) return;
     for (int i=0;i<count;++i) {
         auto sample=engine->focus ? engine->focus->sample(engine->mix) : engine->sleep->sample(engine->mix);
-        engine->overlay->add(sample,engine->layers,engine->sleep ? 0 : 2,false,[](Event){});
+        engine->overlay->add(sample,engine->layers,engine->pattern,false,[](Event){});
+        engine->textures.add(sample,engine->extra.data(),engine->frames);
         const double ramp=1-std::exp(-double(engine->frames++)/(engine->rate*.45));
         for(int ch=0;ch<2;++ch) {
             double value=(ch ? sample.r : sample.l)*.72*ramp;

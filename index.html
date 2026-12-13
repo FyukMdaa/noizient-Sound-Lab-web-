@@ -28,11 +28,21 @@
 <div id="mix"></div>
 <label>Sleepの導入時間 <select id="intro"><option value="2">2分</option><option value="5">5分</option><option value="10" selected>10分</option><option value="20">20分</option><option value="40">40分</option></select></label>
 <label>シード <input id="seed" type="number" min="0" max="4294967295" value="42"></label>
-<p class="hint">モード、導入時間、シードは次の再生から反映されます。</p>
+<p class="hint">シードと導入時間は停止中に変更できます。</p>
 </section>
+<section class="panel layers">
+<div class="section-heading"><div><p class="eyebrow">追加レイヤー</p><h2>Ambient Mix</h2></div><span class="muted">0%でオフ</span></div>
+<div class="groups">
+<div><h3>雨・風と有色ノイズ</h3><div id="textures"></div></div>
+<div><h3>環境音</h3><div id="ambient"></div></div>
+<details><summary>低音ビート</summary><div id="beat"></div>
+<label>パターン<select id="pattern"><option value="0">一定</option><option value="1">呼吸</option><option value="2">原音に沿う</option></select></label>
+<p class="hint" id="gate">このパターンでは約5分後にビートが始まります。すぐに試すには「一定」を選んでください。</p></details>
+<details><summary>空間と質感</summary><div id="space"></div></details>
+</div></section>
 <section class="panel">
 <div class="section-heading"><div><p class="eyebrow">比較</p><h2>A / B</h2></div></div>
-<p class="muted">現在の配合を保存し、同じ音の流れの中で切り替えます。</p>
+<p class="muted">主要音と追加レイヤーをまとめて切り替えます。音量は変わりません。</p>
 <div class="actions"><button id="save-a">Aに保存</button><button id="save-b">Bに保存</button><button id="use-a">Aを適用</button><button id="use-b">Bを適用</button></div>
 <p id="compare-status" role="status">AとBは未保存です。</p>
 </section>
@@ -43,6 +53,8 @@
 <section class="panel">
 <div class="section-heading"><div><p class="eyebrow">保存</p><h2>試聴設定</h2></div></div>
 <div class="actions"><button id="export">JSONを書き出す</button><button id="import">JSONを読み込む</button><input id="file" type="file" accept="application/json" hidden></div>
+<p class="hint">現在の設定と音量で冒頭30秒を生成します。48 kHz・16 bit・ステレオ</p>
+<button id="wav">WAVを書き出す</button>
 <p class="hint">設定と評価履歴はこのブラウザ内に保存されます。</p>
 <div class="actions"><button id="like">好き</button><button id="dislike">苦手</button><button id="history">評価履歴</button></div>
 <div id="records"></div>

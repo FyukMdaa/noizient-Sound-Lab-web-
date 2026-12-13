@@ -29,3 +29,31 @@ for(const mode of ['focus','sleep'])for(const rate of [44100,48000]){
   assert.notDeepEqual(first,render(mode,rate,43));
   console.log(mode,rate,'passed');
 }
+
+import {renderWav} from '../core/wav.mjs';
+import {Engine} from '../core/engine.mjs';
+const settings={module,profile:fs.readFileSync('assets/focus.bin'),mode:'focus',
+  intro:10,seed:42,mix:[0,0,0],layers:Array(16).fill(0),pattern:0,volume:100};
+for(const rate of [44100,48000]){
+  const silent=renderWav(settings,rate,1);
+  assert.ok(new Int16Array(silent,44).every(x=>x===0));
+  for(let i=12;i<16;i++){
+    const layers=settings.layers.slice();
+    layers[i]=80;
+    const options={...settings,layers};
+    const wav=renderWav(options,rate,1);
+    assert.equal(wav.byteLength,44+rate*4);
+    assert.equal(new DataView(wav).getUint32(24,true),rate);
+    assert.deepEqual(wav,renderWav(options,rate,1));
+    assert.notDeepEqual(wav,renderWav({...options,seed:43},rate,1));
+    const pcm=new Int16Array(wav,44);
+    assert.equal(pcm.at(-1),0);
+    assert.ok(pcm.some(x=>Math.abs(x)>100));
+    const engine=new Engine(settings,rate);
+    engine.set(i+3,80);
+    const first=engine.render(128);
+    for(let n=0;n<128;n++) assert.equal(Math.round(first[n]*32767)+0,pcm[n]);
+    engine.close();
+  }
+  console.log('isolated textures and WAV',rate,'passed');
+}
