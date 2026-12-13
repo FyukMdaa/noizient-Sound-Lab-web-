@@ -1,7 +1,7 @@
 import {Engine} from "./engine.mjs";
 
 export function renderWav(settings,rate,seconds){
-  const frames=seconds*rate;
+  const frames=Math.round(seconds*rate);
   const bytes=new ArrayBuffer(44+frames*4);
   const view=new DataView(bytes);
   function tag(offset,text){

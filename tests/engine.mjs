@@ -146,3 +146,36 @@ for(const rate of [44100,48000]){
   const relax={...settings,...programSettings('relax'),profile:fs.readFileSync('assets/sleep.bin')};
   assert.deepEqual(renderWav(relax,rate,1),renderWav({...relax,tone:[0,0,0]},rate,1));
 }
+
+import {pulsePrograms,pulseSettings,validPulse,exportFrames} from '../core/pulse.mjs';
+assert.ok(!validPulse([110]));
+assert.ok(!validPulse([131,...Array(12).fill(50)]));
+for(const program of Object.keys(pulsePrograms)){
+  const preset=pulseSettings(program);
+  assert.ok(validPulse(preset.pulse));
+  for(const rate of [44100,48000]){
+    const options={...preset,module,seed:42,volume:50};
+    assert.equal(exportFrames({...options,cycle:true},rate),Math.round(rate*7680/options.pulse[0]));
+    const wav=renderWav(options,rate,2);
+    assert.deepEqual(wav,renderWav(options,rate,2));
+    assert.ok(!Buffer.from(wav).equals(Buffer.from(renderWav({...options,seed:41},rate,2))));
+    const muted=renderWav({...options,mix:[0,0,0]},rate,1);
+    assert.ok(new Int16Array(muted,44).every(v=>v===0));
+    const engine=new Engine(options,rate);
+    const reference=new Engine(options,rate);
+    for(let block=0;block<800;block++){
+      if(block===400){
+        for(const e of [engine,reference]){e.set(39,130);e.set(41,95);e.set(51,100)}
+      }
+      const samples=engine.render(128);
+      const first=reference.render(29).slice(0,58);
+      const rest=reference.render(99).slice(0,198);
+      assert.deepEqual(samples.slice(0,58),first);
+      assert.deepEqual(samples.slice(58),rest);
+      assert.ok(samples.every(v=>Number.isFinite(v)&&Math.abs(v)<1));
+    }
+    assert.ok(engine.api.lab_step(engine.handle)>12);
+    engine.close();reference.close();
+    console.log(program,rate,'Pulse passed');
+  }
+}

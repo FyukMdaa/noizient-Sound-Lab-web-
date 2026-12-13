@@ -1,6 +1,7 @@
 #include "overlay.h"
 #include "textures.h"
 #include "scene.h"
+#include "pulse.h"
 #include <memory>
 #include <vector>
 
@@ -9,6 +10,7 @@ using namespace noizient;
 namespace {
 struct Engine {
     Profile profile;
+    std::unique_ptr<Pulse> pulse;
     std::array<double,3> mix;
     Layers layers;
     Textures textures;
@@ -16,6 +18,7 @@ struct Engine {
     std::array<double,4> extra{};
     int pattern;
     void set(int index, double value) {
+        if(index>=39 && pulse){pulse->set(index-39,value);return;}
         if (!std::isfinite(value) || index<0 || index>38) return;
         value=std::clamp(value,0.,100.);
         if(index<3) mix[index]=value;
@@ -30,15 +33,16 @@ struct Engine {
     std::unique_ptr<AmbientOverlay> overlay;
     uint64_t frames = 0;
     int rate;
-    Engine(bool isSleep, const uint8_t* data, size_t size, int sampleRate, uint32_t seed, int duration, const double* initial)
-        : profile(isSleep, std::vector<uint8_t>(data,data+size)),
-          mix(isSleep ? std::array<double,3>{58,44,57} : std::array<double,3>{68,43,39}),
-          layers(isSleep ? Layers{0,21,65,80,15,0,0,9,15,28,28,80}
+    Engine(int mode, const uint8_t* data, size_t size, int sampleRate, uint32_t seed, int duration, const double* initial)
+        : profile(mode==1, mode==2 ? std::vector<uint8_t>{} : std::vector<uint8_t>(data,data+size)),
+          mix(mode==1 ? std::array<double,3>{58,44,57} : std::array<double,3>{68,43,39}),
+          layers(mode==1 ? Layers{0,21,65,80,15,0,0,9,15,28,28,80}
                          : Layers{45,21,0,78,32,19,9,22,38,58,42,80}),
-          textures(sampleRate,seed), scene(sampleRate,isSleep,seed), pattern(isSleep ? 0 : 2), rate(sampleRate) {
+          textures(sampleRate,seed), scene(sampleRate,mode==1,seed), pattern(mode==1 ? 0 : 2), rate(sampleRate) {
         if(initial) for(int i=0;i<20;++i) set(i,initial[i]);
-        if (profile.levels.empty()) return;
-        if (isSleep) {
+        if (mode==2) pulse=std::make_unique<Pulse>(rate,seed);
+        else if (profile.levels.empty()) return;
+        else if (mode==1) {
             auto coefficients=calibrate(profile,std::min(rate,24000));
             sleep=std::make_unique<SleepRenderer>(profile,rate,seed,mix,duration,coefficients);
         } else {
@@ -49,10 +53,13 @@ struct Engine {
 };
 }
 extern "C" {
-Engine* lab_create(int sleep,const uint8_t* bytes,int size,int rate,uint32_t seed,int duration,const double* initial=nullptr) {
-    if (!bytes || size<=0 || rate<8000 || rate>192000 || duration<120) return nullptr;
-    auto engine=std::make_unique<Engine>(sleep!=0,bytes,size,rate,seed,duration,initial);
+Engine* lab_create(int mode,const uint8_t* bytes,int size,int rate,uint32_t seed,int duration,const double* initial=nullptr) {
+    if (mode<0 || mode>2 || (mode!=2 && (!bytes || size<=0)) || rate<8000 || rate>192000 || duration<120) return nullptr;
+    auto engine=std::make_unique<Engine>(mode,bytes,size,rate,seed,duration,initial);
     return engine->overlay ? engine.release() : nullptr;
+}
+uint32_t lab_step(Engine* engine) {
+    return engine && engine->pulse ? engine->pulse->currentStep() : 0;
 }
 void lab_destroy(Engine* engine) { delete engine; }
 void lab_mix(Engine* engine,int index,double value) {
@@ -62,10 +69,12 @@ void lab_render(Engine* engine,float* output,int count) {
     if (!engine || !output || count<0) return;
     for (int i=0;i<count;++i) {
         if((engine->frames&127)==0) engine->scene.control(engine->frames,engine->mix);
-        auto sample=engine->focus ? engine->focus->sample(engine->scene.mix) : engine->sleep->sample(engine->scene.mix);
+        auto sample=engine->pulse ? engine->pulse->sample(engine->frames,engine->scene.mix) :
+            engine->focus ? engine->focus->sample(engine->scene.mix) : engine->sleep->sample(engine->scene.mix);
         engine->overlay->add(sample,engine->layers,engine->pattern,false,[](Event){});
         engine->textures.add(sample,engine->extra.data(),engine->frames);
         engine->scene.process(sample,engine->frames);
+        if(engine->pulse) engine->pulse->spatial(sample);
         const double ramp=1-std::exp(-double(engine->frames++)/(engine->rate*.45));
         for(int ch=0;ch<2;++ch) {
             double value=(ch ? sample.r : sample.l)*.72*ramp;

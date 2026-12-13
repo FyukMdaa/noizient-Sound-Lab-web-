@@ -1,14 +1,15 @@
 import {napSeconds,napGain} from "./programs.mjs";
 // Shared by the real-time worklet and offline WAV worker.
 export class Engine {
-  constructor({module,profile,mode,seed,intro,mix,layers,pattern,scene=[],inputs,program,score=[],tone=[0,0,90]},rate) {
+  constructor({module,profile,mode,seed,intro,mix,layers,pattern,scene=[],inputs,program,pulse,score=[],tone=[0,0,90]},rate) {
     const api=this.api=new WebAssembly.Instance(module).exports;
     api._initialize?.();
-    const input=api.malloc(profile.byteLength);
+    const size=mode==="pulse"?0:profile.byteLength;
+    const input=size?api.malloc(size):0;
     const config=api.malloc(20*8);
-    new Uint8Array(api.memory.buffer,input,profile.byteLength).set(new Uint8Array(profile));
+    if(size) new Uint8Array(api.memory.buffer,input,size).set(new Uint8Array(profile));
     new Float64Array(api.memory.buffer,config,20).set([...mix,...layers,pattern]);
-    this.handle=api.lab_create(mode==="sleep"?1:0,input,profile.byteLength,rate,seed,intro*60,config);
+    this.handle=api.lab_create(mode==="pulse"?2:mode==="sleep"?1:0,input,size,rate,seed,intro*60,config);
     api.free(input);
     api.free(config);
     if(!this.handle) throw new Error("音源データを読み込めませんでした");
@@ -16,6 +17,7 @@ export class Engine {
     inputs?.forEach((value,i)=>this.set(30+i,value));
     score.forEach((value,i)=>this.set(34+i,value));
     tone.forEach((value,i)=>this.set(36+i,value));
+    pulse?.forEach((value,i)=>this.set(39+i,value));
     this.rate=rate;
     this.remaining=program==="nap"?rate*napSeconds:Infinity;
     this.buffer=api.malloc(128*8);

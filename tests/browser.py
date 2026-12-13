@@ -83,6 +83,36 @@ with sync_playwright() as p:
     page.click("#undo")
     assert rain.input_value()=="1"
     page.click("#play")
+    page.click("#pulse")
+    assert page.locator("#pulse-controls").is_visible()
+    assert not page.locator("#normal-scene").is_visible()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.click("#save-a")
+    page.click("#play")
+    page.wait_for_function("document.querySelector('#transport-grid .current') !== null")
+    tempo=page.locator("#groove input").first
+    for name in ["broken","atmospheric","adaptive"]:
+        page.click(f'button[data-key="{name}"]')
+        assert page.inner_text("#status")=="再生中"
+    tempo.press("End")
+    assert tempo.input_value()=="130"
+    page.click("#save-b")
+    page.click("#use-a")
+    assert tempo.input_value()=="120"
+    page.click("#use-b")
+    assert tempo.input_value()=="130"
+    with page.expect_download() as download:
+        page.click("#export")
+    path=download.value.path()
+    assert json.loads(path.read_text())["settings"]["program"]=="adaptive"
+    page.click("#play")
+    page.click("#sleep")
+    assert page.locator("#program").input_value()=="nap"
+    page.set_input_files("#file",path)
+    page.wait_for_selector("text=設定を読み込みました")
+    assert tempo.input_value()=="130"
+    page.reload()
+    assert tempo.input_value()=="130"
     assert not errors, errors
     browser.close()
 server.shutdown()

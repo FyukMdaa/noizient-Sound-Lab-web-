@@ -12,12 +12,17 @@
 <section class="intro">
 <p class="eyebrow">音響の研究と試聴</p>
 <h1>音を作り、<br>聴き比べる。</h1>
-<p class="muted">FocusとSleepの音響を連続生成し、配合の変化を確かめます。</p>
+<p class="muted">Focus・Pulse・Sleepの音響を連続生成し、配合の変化を確かめます。</p>
 </section>
 <section class="panel">
 <div class="section-heading"><div><p class="eyebrow">再生</p><h2>サウンドスケープ</h2></div><output id="clock">00:00</output></div>
-<div class="modes" role="group" aria-label="モード"><button id="focus" aria-pressed="true">Focus</button><button id="sleep" aria-pressed="false">Sleep</button></div>
-<label>シナリオ <select id="program"><option value="">標準</option></select></label>
+<div class="modes" role="group" aria-label="モード"><button id="focus" aria-pressed="true">Focus</button><button id="pulse" aria-pressed="false">Pulse</button><button id="sleep" aria-pressed="false">Sleep</button></div>
+<div id="pulse-presets" hidden>
+<div id="pulse-buttons" role="group" aria-label="Pulseのシナリオ"></div>
+<div id="transport-grid" aria-hidden="true"></div>
+<span id="bar" class="hint">再生中も切り替えられます</span>
+</div>
+<label id="standard-presets">シナリオ <select id="program"><option value="">標準</option></select></label>
 <p class="hint" id="program-hint"></p>
 <div class="transport">
 <button id="play" class="primary">再生</button>
@@ -28,11 +33,22 @@
 <section class="panel">
 <div class="section-heading"><div><p class="eyebrow">配合</p><h2>Sound Mix</h2></div><span class="muted">再生中も調整可能</span></div>
 <div id="mix"></div>
-<label>Sleepの導入時間 <select id="intro"><option value="2">2分</option><option value="5">5分</option><option value="10" selected>10分</option><option value="20">20分</option><option value="40">40分</option></select></label>
+<label id="intro-row">Sleepの導入時間 <select id="intro"><option value="2">2分</option><option value="5">5分</option><option value="10" selected>10分</option><option value="20">20分</option><option value="40">40分</option></select></label>
 <label>シード <input id="seed" type="number" min="0" max="4294967295" value="42"></label>
-<p class="hint">シードと導入時間は停止中に変更できます。</p>
+<p class="hint"><span id="seed-hint">シードと導入時間は停止中に変更できます。</span></p>
 </section>
-<section class="panel layers">
+<section class="panel layers" id="pulse-controls" hidden>
+<div class="section-heading"><div><p class="eyebrow">リズムと音色</p><h2>Pulse</h2></div><span class="muted">16分音符 × 4拍</span></div>
+<div class="groups">
+<div><h3>グルーヴ</h3><div id="groove"></div></div>
+<div><h3>音の質感</h3><div id="weight"></div><div id="colour"></div><div id="pulse-room"></div></div>
+<div><h3>小節ごとの変化</h3><div id="form"></div><div id="motion"></div>
+<p class="hint">反復の長さは打音の変奏を更新する間隔です。時間による変化を上げると、拍の配置、明るさ、広がりもゆっくり変わります。</p></div>
+<div><h3>音量と好み</h3><div id="pulse-balance"></div><div id="pulse-auto"></div>
+<p class="hint">自動バランスは大きな音を抑えます。自動配合は時刻とPulseの評価で主要3音を補正します。</p>
+<div id="pulse-source"></div></div>
+</div></section>
+<section class="panel layers" id="normal-scene">
 <div class="section-heading"><div><p class="eyebrow">音の変化</p><h2>Sound Scene</h2></div></div>
 <div class="actions"><button id="suggest" class="primary">おすすめを試す</button><button id="neutral">シーンをオフ</button></div>
 <p class="hint">現在の配合に重ねて試せます。シーンをオフにすると、下の各項目の効果が消えます。</p>
@@ -43,15 +59,15 @@
 <div><h3>音量の変化</h3><div id="modulation"></div><p class="hint">変調の深さが0%のとき、周波数は音に影響しません。</p></div>
 <div><h3>自動配合</h3><div id="adaptive"></div>
 <p class="hint">開始時刻、経過時間、同じモードの直近30件の評価で主要3音の比率を調整します。矢印はSound Mixの順です。</p>
-<p id="source" role="status"></p><button id="refresh">今の時刻と評価を反映</button>
-<p class="hint">A/BとJSONには開始時刻と評価から計算した補正値を保存します。</p></div>
+<div id="normal-source"><div id="source-tools"><p id="source" role="status"></p><button id="refresh">今の時刻と評価を反映</button>
+<p class="hint">A/BとJSONには開始時刻と評価から計算した補正値を保存します。</p></div></div></div>
 </div></section>
 <section class="panel layers">
 <div class="section-heading"><div><p class="eyebrow">追加レイヤー</p><h2>Ambient Mix</h2></div><span class="muted">0%でオフ</span></div>
 <div class="groups">
 <div><h3>雨・風と有色ノイズ</h3><div id="textures"></div><div id="soft"></div><p class="hint">柔らかさを上げると、雨の高音と粒の鋭さが和らぎます。0%で従来の雨音に戻ります。</p></div>
 <div><h3>環境音</h3><div id="ambient"></div></div>
-<details><summary>低音ビート</summary><div id="beat"></div>
+<details id="beat-details"><summary>低音ビート</summary><div id="beat"></div>
 <label>パターン<select id="pattern"><option value="0">一定</option><option value="1">呼吸</option><option value="2">原音に沿う</option></select></label>
 <p class="hint" id="gate">このパターンでは約5分後にビートが始まります。すぐに試すには「一定」を選んでください。</p></details>
 <details><summary>空間と質感</summary><div id="space"></div></details>

@@ -1,7 +1,9 @@
+import {pulsePrograms,pulseSettings,pulseNames,validPulse,exportFrames} from "./core/pulse.mjs";
 import {programs,programSettings,napSeconds} from "./core/programs.mjs";
 import {capture,suggestLevels} from "./core/adapt.mjs";
 const $ = id => document.getElementById(id);
 const definitions = {
+  pulse:{...pulseSettings("steady"),labels:["キックと重低音","打楽器と刻み","持続和音と共鳴"]},
   focus: {layers:[45,21,0,78,32,19,9,22,38,58,42,80,0,0,0,0],pattern:2,mix:[68,43,39], labels:["持続音と上音","背景のざわめき","主音の脈動"]},
   sleep: {layers:[0,21,65,80,15,0,0,9,15,28,28,80,0,0,0,0],pattern:0,mix:[58,44,57], labels:["低い響き","背景の質感","導入のチャイム"]}
 };
@@ -13,7 +15,7 @@ let sessionInputs=null;
 const instruments={focus:[52,36,94],sleep:[20,24,96]};
 const state={tone:instruments.focus.slice(),score:[0,0],program:"",scene:neutral.slice(),inputs:null,layers:definitions.focus.layers.slice(),pattern:2,mode:"focus", mix:definitions.focus.mix.slice(), intro:10, seed:42, volume:30, slots:{A:null,B:null}};
 let context,node,master,analyser,animation,startedAt=0,tick=0,generation=0;
-let resources;
+const resources=new Map();
 const storageKey="noizient.lab.v2";
 function notify(message){$("status").textContent=message}
 function currentInputs(){
@@ -26,6 +28,33 @@ function describeInputs(){
   $("source").textContent=state.scene[9]===0?"自動配合はオフです":
     (state.inputs?"保存時":sessionInputs?"再生開始時":"現在")+" "+time+" ／ 評価による補正方向 "+
     bias.map(v=>v>50.01?"↑":v<49.99?"↓":"–").join("  ");
+}
+const grid=Array.from({length:16},()=>$("transport-grid").appendChild(document.createElement("i")));
+function showStep(index){
+  grid.forEach((cell,i)=>cell.classList.toggle("current",index>=0 && i===index%16));
+  $("bar").textContent=index<0?"再生中も切り替えられます":
+    (1+Math.floor(index/16))+" 小節目　／　"+(1+Math.floor(index%16/4))+" 拍目";
+}
+function sendMix(){
+  const params=[...state.mix,...state.layers,state.pattern,...state.scene,...currentInputs(),...state.score,...state.tone,...(state.pulse??[])];
+  params.forEach((value,index)=>node?.port.postMessage({type:"mix",index,value}));
+}
+function updateLength(){
+  $("length").options[1].textContent=state.mode==="pulse"?
+    "32小節（約"+Math.round(exportFrames({...state,cycle:true},48000)/48000)+"秒）":
+    state.mode==="sleep"?"作曲の1周期（184秒）":"作曲の1周期（120秒）";
+}
+for(const [key,preset] of Object.entries(pulsePrograms)){
+  const button=document.createElement("button");
+  button.textContent=preset.name;
+  button.dataset.key=key;
+  button.onclick=()=>{
+    const next=pulseSettings(key);
+    state.program=key;state.pulse=next.pulse;state.mix=next.mix;
+    state.scene[7]=next.scene[7];
+    sendMix();updateMode();persist();
+  };
+  $("pulse-buttons").append(button);
 }
 for(const [key,program] of Object.entries(programs)){
   $("program").add(new Option(program.name,key));
@@ -82,15 +111,28 @@ function updateMode(){
   clearAdvice();
   $("program").disabled=!!context;
   $("program").value=state.program;
-  $("length").options[1].textContent=state.mode==="sleep"?"作曲の1周期（184秒）":"作曲の1周期（120秒）";
-  $("program-hint").textContent=programs[state.program]?.hint??"停止中にシナリオを選ぶと、モードと配合が切り替わります。";
+  updateLength();
+  const isPulse=state.mode==="pulse";
+  for(const id of ["normal-scene","standard-presets","beat-details","intro-row"]) $(id).hidden=isPulse;
+  $("pulse-presets").hidden=$("pulse-controls").hidden=!isPulse;
+  $(isPulse?"pulse-source":"normal-source").append($("source-tools"));
+  $("seed-hint").textContent=isPulse?"シードは停止中に変更できます。":"シードと導入時間は停止中に変更できます。";
+  if(isPulse){
+    for(const b of $("pulse-buttons").children) b.setAttribute("aria-pressed",String(b.dataset.key===state.program));
+    for(const [id,start,end] of [["groove",0,5],["weight",5,7],["form",7,9],["colour",9,12],["motion",12,13]])
+      sliders(id,pulseNames,state.pulse,start,end,39);
+    sliders("pulse-room",sceneNames,state.scene,7,8,20);
+    sliders("pulse-auto",sceneNames,state.scene,9,10,20);
+    sliders("pulse-balance",["自動作曲","自動バランス"],state.score,1,2,34);
+  }
+  $("program-hint").textContent=(isPulse?pulsePrograms:programs)[state.program]?.hint??"停止中にシナリオを選ぶと、モードと配合が切り替わります。";
   const toneNames=["エレクトリックピアノ","シンセパッド","雨の柔らかさ"];
   sliders("keys",toneNames,state.tone,0,2,36);
   sliders("soft",toneNames,state.tone,2,3,36);
   const scoreNames=["自動作曲","自動バランス"];
   sliders("writing",scoreNames,state.score,0,1,34);
   sliders("balance",scoreNames,state.score,1,2,34);
-  for(const mode of ["focus","sleep"]) $(mode).setAttribute("aria-pressed",String(state.mode===mode));
+  for(const mode of ["focus","pulse","sleep"]) $(mode).setAttribute("aria-pressed",String(state.mode===mode));
   $("intro").value=state.intro;
   $("seed").value=state.seed;
   $("volume").value=state.volume;
@@ -114,15 +156,21 @@ function sliders(id,names,values,start,end,offset){
   const container=$(id);container.replaceChildren();
   for(let index=start;index<end;index++){
     const title=names[index],param=index+offset;
-    const unit=param===4?" BPM":param===26?" Hz":"%";
+    const unit=param===4||param===39?" BPM":param===26?" Hz":"%";
+    const format=v=>param===47?(v<33?8:v<67?16:32)+" 小節":v+unit;
     const label=document.createElement("label");
-    const amount=document.createElement("output");amount.textContent=values[index]+unit;
+    const amount=document.createElement("output");amount.textContent=format(values[index]);
     const slider=document.createElement("input");
     slider.type="range";slider.min=param===4?6:param===26?1:0;slider.max=param===26?20:100;slider.value=values[index];
+    if(param===39){slider.min=70;slider.max=130;slider.value=values[index]}
+    if(param===47){slider.step=50;slider.value=values[index]<33?0:values[index]<67?50:100}
     slider.setAttribute("aria-label",title);
+    slider.setAttribute("aria-valuetext",format(values[index]));
     slider.oninput=()=>{
       clearAdvice();
-      values[index]=Number(slider.value);amount.textContent=slider.value+unit;
+      values[index]=Number(slider.value);amount.textContent=format(values[index]);
+      slider.setAttribute("aria-valuetext",amount.textContent);
+      if(param===39) updateLength();
       if(param===29) describeInputs();
       node?.port.postMessage({type:"mix",index:param,value:values[index]});persist();
     };
@@ -136,14 +184,16 @@ $("pattern").onchange=()=>{
 };
 function compatible(s){
   const defaults=definitions[s.mode];
-  return {tone:(s.tone??[0,0,90]).slice(),program:s.program??"",score:(s.score??[0,0]).slice(),mode:s.mode,mix:s.mix.slice(),intro:s.intro,seed:s.seed,volume:s.volume,
+  return {pulse:s.mode==="pulse"?s.pulse.slice():undefined,tone:(s.tone??[0,0,90]).slice(),program:s.program??"",score:(s.score??[0,0]).slice(),mode:s.mode,mix:s.mix.slice(),intro:s.intro,seed:s.seed,volume:s.volume,
     scene:(s.scene??neutral).slice(),inputs:s.inputs?.slice()??null,
     layers:(s.layers??defaults.layers).slice(),pattern:s.pattern??defaults.pattern};
 }
 function validMix(mix){return Array.isArray(mix)&&mix.length===3&&mix.every(v=>Number.isFinite(v)&&v>=0&&v<=100)}
 function validSettings(s){
   return s&&typeof s.mode==="string"&&Object.hasOwn(definitions,s.mode)&&validMix(s.mix)&&
-    (s.program===undefined||s.program===""||(typeof s.program==="string"&&Object.hasOwn(programs,s.program)&&programs[s.program].mode===s.mode))&&
+    (s.mode==="pulse" ? (typeof s.program==="string"&&Object.hasOwn(pulsePrograms,s.program)&&validPulse(s.pulse)&&
+      s.layers?.[0]===0 && s.tone?.[0]===0 && s.tone?.[1]===0 && s.scene?.[0]===0 && s.scene?.[1]===0) :
+      s.program===undefined||s.program===""||(typeof s.program==="string"&&Object.hasOwn(programs,s.program)&&programs[s.program].mode===s.mode))&&
     (s.tone===undefined||validMix(s.tone))&&
     (s.score===undefined||(Array.isArray(s.score)&&s.score.length===2&&s.score.every(v=>Number.isFinite(v)&&v>=0&&v<=100)))&&
     (s.layers===undefined||(Array.isArray(s.layers)&&s.layers.length===16&&s.layers[1]>=6&&
@@ -171,6 +221,7 @@ function restore(){
   }catch{}
 }
 function stop(){
+  showStep(-1);
   generation++;$("program").disabled=false;
   cancelAnimationFrame(animation);clearInterval(tick);
   if(node){node.port.postMessage({type:"close"});node.disconnect();node=null}
@@ -180,14 +231,20 @@ function stop(){
   $("play").textContent="再生";$("play").disabled=false;$("clock").textContent="00:00";
   notify("停止中");
 }
-async function loadResources(){
-  if(!resources) resources=Promise.all(["core/engine.wasm","assets/focus.bin","assets/sleep.bin"].map(async path=>{
-    const response=await fetch(path);
-    if(!response.ok) throw new Error(path+" を読み込めませんでした。ビルド手順を確認してください。");
-    return response.arrayBuffer();
-  })).then(async ([wasm,focus,sleep])=>({module:await WebAssembly.compile(wasm),focus,sleep}))
-    .catch(error=>{resources=null;throw error});
-  return resources;
+function asset(path){
+  if(!resources.has(path)){
+    resources.set(path,fetch(path).then(async response=>{
+      if(!response.ok)throw new Error(path+" を読み込めませんでした。ビルド手順を確認してください。");
+      const bytes=await response.arrayBuffer();
+      return path.endsWith(".wasm")?WebAssembly.compile(bytes):bytes;
+    }).catch(error=>{resources.delete(path);throw error}));
+  }
+  return resources.get(path);
+}
+async function loadResources(mode){
+  const [module,profile]=await Promise.all([asset("core/engine.wasm"),
+    mode==="pulse"?undefined:asset("assets/"+mode+".bin")]);
+  return {module,profile};
 }
 async function play(){
   if(node){stop();return}
@@ -197,7 +254,7 @@ async function play(){
     const current=new AudioContext();context=current;
     $("program").disabled=true;$("intro").disabled=true;$("seed").disabled=true;
     await current.resume();
-    const {module,focus,sleep}=await loadResources();
+    const {module,profile}=await loadResources(state.mode);
     if(requested!==generation)return;
     await current.audioWorklet.addModule("core/processor.js");
     if(requested!==generation){await current.close();return}
@@ -205,12 +262,13 @@ async function play(){
     analyser=current.createAnalyser();analyser.fftSize=2048;
     analyser.connect(master);master.connect(current.destination);
     sessionInputs=capture(state.mode,definitions[state.mode].mix,ratings());describeInputs();
-    const profile=(state.mode==="focus"?focus:sleep).slice(0);
+
     node=new AudioWorkletNode(current,"noizient-engine",{
       numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[2],
       processorOptions:{module,profile,...snapshot(),inputs:currentInputs()}
     });
     node.port.onmessage=({data})=>{
+      if(requested===generation && typeof data==="number" && !document.hidden)showStep(data);
       if(requested===generation && data==="finished"){stop();notify("Power Napが終了しました")}
     };
     node.onprocessorerror=()=>{if(requested!==generation)return;stop();notify("音声処理を開始できませんでした")};
@@ -242,12 +300,21 @@ function draw(){
   animation=requestAnimationFrame(draw);
 }
 function resetMode(mode){
+  if(mode==="pulse"){Object.assign(state,pulseSettings("steady"));return}
+  state.pulse=undefined;
   Object.assign(state,{mode,tone:instruments[mode].slice(),program:"",score:[0,0],inputs:null,scene:neutral.slice(),
     layers:definitions[mode].layers.slice(),pattern:definitions[mode].pattern,mix:definitions[mode].mix.slice()});
 }
-for(const mode of ["focus","sleep"]) $(mode).onclick=()=>{
+const lastMode=new Map();
+for(const mode of ["focus","pulse","sleep"]) $(mode).onclick=()=>{
   if(state.mode===mode)return;
-  stop();resetMode(mode);updateMode();persist();
+  lastMode.set(state.mode,compatible(state));
+  stop();
+  if(lastMode.has(mode)){
+    const {volume,seed}=state;
+    Object.assign(state,lastMode.get(mode),{volume,seed});
+  }else resetMode(mode);
+  updateMode();persist();
 };
 $("play").onclick=play;
 $("volume").oninput=()=>{state.volume=Number($("volume").value);$("volume-value").textContent=state.volume+"%";master?.gain.setTargetAtTime(state.volume/100,context.currentTime,.05);persist()};
@@ -263,10 +330,11 @@ for(const key of ["A","B"]){
     if((saved.program==="nap")!==(state.program==="nap")){
       $("compare-status").textContent="Power Napは同じ終了タイマーの設定と比較できます";return;
     }
+    state.pulse=saved.pulse?.slice();
     state.tone=saved.tone.slice();state.program=saved.program;state.score=saved.score.slice();
     state.scene=saved.scene.slice();state.inputs=saved.inputs?.slice()??null;
     state.mix=saved.mix.slice();state.layers=saved.layers.slice();state.pattern=saved.pattern;
-    [...state.mix,...state.layers,state.pattern,...state.scene,...currentInputs(),...state.score,...state.tone].forEach((value,index)=>node?.port.postMessage({type:"mix",index,value}));
+    sendMix();
     updateMode();persist();$("compare-status").textContent=key+"の配合を適用しました";
   };
 }
@@ -280,7 +348,7 @@ $("file").onchange=async event=>{
     if(data.schema!=="noizient.soundlab/2"||!validSettings(data.settings))throw new Error("設定の形式が不正です");
     const slots={A:null,B:null};
     for(const key of ["A","B"]) if(data.slots?.[key]!=null){if(!validSettings(data.slots[key]))throw new Error("比較設定が不正です");slots[key]=compatible(data.slots[key])}
-    stop();Object.assign(state,compatible(data.settings),{slots});updateMode();persist();notify("設定を読み込みました");
+    stop();lastMode.clear();Object.assign(state,compatible(data.settings),{slots});updateMode();persist();notify("設定を読み込みました");
   }catch(error){notify(error.message||"設定を読み込めませんでした")}
   event.target.value="";
 };
@@ -293,7 +361,7 @@ $("history").onclick=()=>{
   const box=$("records");if(box.childNodes.length){box.replaceChildren();return}
   const entries=ratings().slice().reverse();
   if(!entries.length){box.textContent="評価はまだありません";return}
-  for(const entry of entries){const p=document.createElement("p");p.textContent=new Date(entry.time).toLocaleString()+"　"+(entry.sign>0?"好き":"苦手")+"　"+entry.settings.mode;box.append(p)}
+  for(const entry of entries){const p=document.createElement("p");p.textContent=new Date(entry.time).toLocaleString()+"　"+(entry.sign>0?"好き":"苦手")+"　"+(pulsePrograms[entry.settings.program]?.name??entry.settings.mode);box.append(p)}
 };
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&node){cancelAnimationFrame(animation);draw()}});
 window.addEventListener("pagehide",stop);
@@ -302,12 +370,12 @@ $("wav").onclick=async()=>{
   button.disabled=true;button.textContent="生成中…";
   let worker;
   try{
-    const {module,focus,sleep}=await loadResources();
+    const {module,profile}=await loadResources(settings.mode);
     worker=new Worker("core/export.mjs",{type:"module"});
     const bytes=await new Promise((resolve,reject)=>{
       worker.onmessage=e=>resolve(e.data);
       worker.onerror=worker.onmessageerror=reject;
-      worker.postMessage({...settings,module,profile:settings.mode==="focus"?focus:sleep});
+      worker.postMessage({...settings,module,profile});
     });
     download("noizient-"+(settings.program||settings.mode)+"-"+settings.seed+".wav",new Blob([bytes],{type:"audio/wav"}));
   }catch{notify("WAVを書き出せませんでした")}

@@ -10,3 +10,15 @@ button:disabled,select:disabled,input:disabled{opacity:.58;cursor:default}
 input[type=number],select{max-width:100%;margin-left:0}
 .transport label{min-width:0}
 @media(max-width:740px){.groups{grid-template-columns:1fr}main{display:block}.panel{margin-bottom:12px}}
+[hidden]{display:none!important}
+.modes button{padding-inline:5px}
+#pulse-buttons{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:16px}
+#pulse-buttons button{padding:6px;font-size:.92rem;line-height:1.25}
+#pulse-buttons [aria-pressed=true]{background:#afdad3;color:#102321}
+#transport-grid{display:flex;gap:4px;margin:22px 0 8px}
+#transport-grid i{height:10px;flex:1;background:#38505b;border-radius:3px}
+#transport-grid i:nth-child(4n+1){background:#628484}
+#transport-grid i:nth-child(4n):not(:last-child){margin-right:5px}
+#transport-grid i.current{background:#d3faf0}
+#bar{font-variant-numeric:tabular-nums}
+@media(prefers-reduced-motion:reduce){#transport-grid{display:none}}
