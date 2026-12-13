@@ -16,11 +16,12 @@ struct Engine {
     std::array<double,4> extra{};
     int pattern;
     void set(int index, double value) {
-        if (!std::isfinite(value) || index<0 || index>35) return;
+        if (!std::isfinite(value) || index<0 || index>38) return;
         value=std::clamp(value,0.,100.);
         if(index<3) mix[index]=value;
         else if(index<15) layers[index-3]=index==4 ? std::max(6.,value) : value;
         else if(index<19) extra[index-15]=value;
+        else if(index==38) textures.setSoftness(value);
         else if(index>=20) scene.set(index-20,value);
         else pattern=std::min(2,int(value));
     }

@@ -48,13 +48,23 @@ with sync_playwright() as p:
         page.click("#export")
     data = json.loads(download.value.path().read_text())
     for item in [data["settings"], *data["slots"].values()]:
-        del item["program"], item["score"], item["layers"], item["pattern"], item["scene"], item["inputs"]
+        del item["tone"], item["program"], item["score"], item["layers"], item["pattern"], item["scene"], item["inputs"]
     page.set_input_files("#file", {"name":"old.json","mimeType":"application/json","buffer":json.dumps(data).encode()})
     page.wait_for_selector("text=設定を読み込みました")
     assert rain.input_value() == "0"
     assert drone.input_value() == "0"
+    keys=page.locator("#keys input").first
+    softness=page.locator("#soft input")
+    assert keys.input_value()=="0" and softness.input_value()=="90"
+    page.select_option("#program","reading")
+    page.click("#save-a")
+    keys.press("Home")
+    softness.press("Home")
+    page.click("#use-a")
+    assert keys.input_value()=="45" and softness.input_value()=="98"
     for name in ["relax", "reading", "deep", "nap"]:
         page.select_option("#program", name)
+        assert (keys.input_value()=="0") == (name=="relax")
         assert page.locator("#writing input").input_value() != "0"
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     assert page.locator("#intro").input_value() == "5"

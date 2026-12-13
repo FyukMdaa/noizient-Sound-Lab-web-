@@ -1,7 +1,7 @@
 import {napSeconds,napGain} from "./programs.mjs";
 // Shared by the real-time worklet and offline WAV worker.
 export class Engine {
-  constructor({module,profile,mode,seed,intro,mix,layers,pattern,scene=[],inputs,program,score=[]},rate) {
+  constructor({module,profile,mode,seed,intro,mix,layers,pattern,scene=[],inputs,program,score=[],tone=[0,0,90]},rate) {
     const api=this.api=new WebAssembly.Instance(module).exports;
     api._initialize?.();
     const input=api.malloc(profile.byteLength);
@@ -15,6 +15,7 @@ export class Engine {
     scene.forEach((value,i)=>this.set(20+i,value));
     inputs?.forEach((value,i)=>this.set(30+i,value));
     score.forEach((value,i)=>this.set(34+i,value));
+    tone.forEach((value,i)=>this.set(36+i,value));
     this.rate=rate;
     this.remaining=program==="nap"?rate*napSeconds:Infinity;
     this.buffer=api.malloc(128*8);

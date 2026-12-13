@@ -1,15 +1,17 @@
 #pragma once
 #include "dsp.h"
 #include "score.h"
+#include "keys.h"
 
 namespace noizient {
-// Controls 20..29 and 34..35 are user settings. 30..33 capture the session context.
+// Controls 20..29 and 34..37 are user settings. 30..33 capture the session context.
 class Scene {
     enum Param { Drone, Notes, Overtones, Breath, Drift, AM, Speed, Room, Motion, Adapt,
-                 Clock, Pref0, Pref1, Pref2, Arrange, Guard, Count };
+                 Clock, Pref0, Pref1, Pref2, Arrange, Guard, Piano, Pad, Count };
     using Controls=std::array<double,Count>;
     Controls target{}, v{};
     Score score;
+    Keys instruments;
     Balance balance;
     int rate;
     bool sleep;
@@ -82,7 +84,7 @@ class Scene {
 public:
     std::array<double,3> mix{};
     Scene(int fs,bool night,uint32_t seed)
-        : score(night,seed),balance(fs),rate(fs),sleep(night),melody{seed^0xa2bb071du},wander{seed^0xc82582adu},
+        : score(night,seed),instruments(fs,night,seed),balance(fs),rate(fs),sleep(night),melody{seed^0xa2bb071du},wander{seed^0xc82582adu},
           step(tau*(night?98.:103.41)/fs),glide(lp(.65,fs)),damp(lp(3500,fs)),root(0) {
         const double ms[]={29.7,37.1,41.1,53.3};
         for(int i=0;i<4;++i) delay[i].data.resize(size_t(rate*ms[i]*.001));
@@ -142,6 +144,7 @@ public:
             s.l+=bed+note*std::sqrt(1-pan);
             s.r+=bed+note*std::sqrt(1+pan);
         }
+        instruments.add(s,t,v[Piano],v[Pad],space);
         if(v[Breath] || v[Drift] || v[AM]) {
             const double gain=(1-.14*v[Breath]*(1-std::cos(tau*t/(sleep?8.:6.))))
                 *(1+.16*v[Drift]*drift)*(1-.06*v[AM]*(1-std::cos(amPhase)));

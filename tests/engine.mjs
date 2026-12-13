@@ -123,3 +123,26 @@ for(const key of Object.keys(programs)){
   }
   console.log(key,"passed");
 }
+
+for(const rate of [44100,48000]){
+  const piano={...settings,tone:[70,0,90]};
+  const keys=renderWav(piano,rate,2);
+  assert.deepEqual(keys,renderWav(piano,rate,2));
+  assert.ok(new Int16Array(keys,44).some(x=>Math.abs(x)>150));
+  assert.ok(new Int16Array(renderWav({...settings,tone:[0,60,90]},rate,2),44).some(x=>Math.abs(x)>150));
+  const rain=settings.layers.slice();
+  rain[12]=100;
+  function rainPower(softness){
+    const samples=new Int16Array(renderWav({...settings,layers:rain,tone:[0,0,softness]},rate,2),44);
+    let power=0,high=0;
+    for(let i=rate;i<samples.length;i++){
+      power+=samples[i]**2;
+      high+=(samples[i]-samples[i-2])**2;
+    }
+    return {power,high};
+  }
+  const dry=rainPower(0),soft=rainPower(98);
+  assert.ok(soft.power>0 && soft.power<.5*dry.power && soft.high<.12*dry.high);
+  const relax={...settings,...programSettings('relax'),profile:fs.readFileSync('assets/sleep.bin')};
+  assert.deepEqual(renderWav(relax,rate,1),renderWav({...relax,tone:[0,0,0]},rate,1));
+}

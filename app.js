@@ -10,7 +10,8 @@ const sceneNames=["ドローン","五声音階の旋律","倍音の明るさ","�
 const neutral=[0,0,0,0,0,0,12,0,0,0];
 const scenes={focus:[34,27,34,12,36,0,12,26,48,55],sleep:[23,12,14,43,27,0,6,38,23,70]};
 let sessionInputs=null;
-const state={score:[0,0],program:"",scene:neutral.slice(),inputs:null,layers:definitions.focus.layers.slice(),pattern:2,mode:"focus", mix:definitions.focus.mix.slice(), intro:10, seed:42, volume:30, slots:{A:null,B:null}};
+const instruments={focus:[52,36,94],sleep:[20,24,96]};
+const state={tone:instruments.focus.slice(),score:[0,0],program:"",scene:neutral.slice(),inputs:null,layers:definitions.focus.layers.slice(),pattern:2,mode:"focus", mix:definitions.focus.mix.slice(), intro:10, seed:42, volume:30, slots:{A:null,B:null}};
 let context,node,master,analyser,animation,startedAt=0,tick=0,generation=0;
 let resources;
 const storageKey="noizient.lab.v2";
@@ -65,11 +66,11 @@ $("take").onclick=()=>{
 };
 $("undo").onclick=()=>{changeLevels(lastChanges,"baseline");$("advice").textContent="元の配合に戻しました"};
 function sendScene(){
-  [...state.scene,...currentInputs(),...state.score].forEach((value,i)=>node?.port.postMessage({type:"mix",index:20+i,value}));
+  [...state.scene,...currentInputs(),...state.score,...state.tone].forEach((value,i)=>node?.port.postMessage({type:"mix",index:20+i,value}));
   updateMode();persist();
 }
-$("suggest").onclick=()=>{state.scene=scenes[state.mode].slice();sendScene()};
-$("neutral").onclick=()=>{state.scene=neutral.slice();state.score=[0,0];sendScene()};
+$("suggest").onclick=()=>{state.scene=scenes[state.mode].slice();state.tone.splice(0,2,...instruments[state.mode].slice(0,2));sendScene()};
+$("neutral").onclick=()=>{state.scene=neutral.slice();state.score=[0,0];state.tone.splice(0,2,0,0);sendScene()};
 $("refresh").onclick=()=>{
   state.inputs=null;
   // The DSP advances local time from frame zero, so retain a start-time anchor.
@@ -83,6 +84,9 @@ function updateMode(){
   $("program").value=state.program;
   $("length").options[1].textContent=state.mode==="sleep"?"作曲の1周期（184秒）":"作曲の1周期（120秒）";
   $("program-hint").textContent=programs[state.program]?.hint??"停止中にシナリオを選ぶと、モードと配合が切り替わります。";
+  const toneNames=["エレクトリックピアノ","シンセパッド","雨の柔らかさ"];
+  sliders("keys",toneNames,state.tone,0,2,36);
+  sliders("soft",toneNames,state.tone,2,3,36);
   const scoreNames=["自動作曲","自動バランス"];
   sliders("writing",scoreNames,state.score,0,1,34);
   sliders("balance",scoreNames,state.score,1,2,34);
@@ -132,7 +136,7 @@ $("pattern").onchange=()=>{
 };
 function compatible(s){
   const defaults=definitions[s.mode];
-  return {program:s.program??"",score:(s.score??[0,0]).slice(),mode:s.mode,mix:s.mix.slice(),intro:s.intro,seed:s.seed,volume:s.volume,
+  return {tone:(s.tone??[0,0,90]).slice(),program:s.program??"",score:(s.score??[0,0]).slice(),mode:s.mode,mix:s.mix.slice(),intro:s.intro,seed:s.seed,volume:s.volume,
     scene:(s.scene??neutral).slice(),inputs:s.inputs?.slice()??null,
     layers:(s.layers??defaults.layers).slice(),pattern:s.pattern??defaults.pattern};
 }
@@ -140,6 +144,7 @@ function validMix(mix){return Array.isArray(mix)&&mix.length===3&&mix.every(v=>N
 function validSettings(s){
   return s&&typeof s.mode==="string"&&Object.hasOwn(definitions,s.mode)&&validMix(s.mix)&&
     (s.program===undefined||s.program===""||(typeof s.program==="string"&&Object.hasOwn(programs,s.program)&&programs[s.program].mode===s.mode))&&
+    (s.tone===undefined||validMix(s.tone))&&
     (s.score===undefined||(Array.isArray(s.score)&&s.score.length===2&&s.score.every(v=>Number.isFinite(v)&&v>=0&&v<=100)))&&
     (s.layers===undefined||(Array.isArray(s.layers)&&s.layers.length===16&&s.layers[1]>=6&&
       s.layers.every(v=>Number.isFinite(v)&&v>=0&&v<=100)))&&
@@ -237,7 +242,7 @@ function draw(){
   animation=requestAnimationFrame(draw);
 }
 function resetMode(mode){
-  Object.assign(state,{mode,program:"",score:[0,0],inputs:null,scene:neutral.slice(),
+  Object.assign(state,{mode,tone:instruments[mode].slice(),program:"",score:[0,0],inputs:null,scene:neutral.slice(),
     layers:definitions[mode].layers.slice(),pattern:definitions[mode].pattern,mix:definitions[mode].mix.slice()});
 }
 for(const mode of ["focus","sleep"]) $(mode).onclick=()=>{
@@ -258,10 +263,10 @@ for(const key of ["A","B"]){
     if((saved.program==="nap")!==(state.program==="nap")){
       $("compare-status").textContent="Power Napは同じ終了タイマーの設定と比較できます";return;
     }
-    state.program=saved.program;state.score=saved.score.slice();
+    state.tone=saved.tone.slice();state.program=saved.program;state.score=saved.score.slice();
     state.scene=saved.scene.slice();state.inputs=saved.inputs?.slice()??null;
     state.mix=saved.mix.slice();state.layers=saved.layers.slice();state.pattern=saved.pattern;
-    [...state.mix,...state.layers,state.pattern,...state.scene,...currentInputs(),...state.score].forEach((value,index)=>node?.port.postMessage({type:"mix",index,value}));
+    [...state.mix,...state.layers,state.pattern,...state.scene,...currentInputs(),...state.score,...state.tone].forEach((value,index)=>node?.port.postMessage({type:"mix",index,value}));
     updateMode();persist();$("compare-status").textContent=key+"の配合を適用しました";
   };
 }
